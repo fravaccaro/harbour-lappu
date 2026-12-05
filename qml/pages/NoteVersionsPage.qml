@@ -47,6 +47,15 @@ Page {
 
         }
 
+        ViewPlaceholder {
+            enabled: listView.count === 0 && !Lappu.versionsBusy
+            text: qsTr("No previous versions")
+            hintText: qsTr("A version is kept each time the note is changed on the server.")
+        }
+
+        VerticalScrollDecorator {
+        }
+
         header: Column {
             width: listView.width
             spacing: Theme.paddingMedium
@@ -121,15 +130,6 @@ Page {
 
             }
 
-        }
-
-        ViewPlaceholder {
-            enabled: listView.count === 0 && !Lappu.versionsBusy
-            text: qsTr("No previous versions")
-            hintText: qsTr("A version is kept each time the note is changed on the server.")
-        }
-
-        VerticalScrollDecorator {
         }
 
     }

@@ -42,11 +42,6 @@ QtObject {
     property bool bursting: false
     property Timer burstTimer
 
-    burstTimer: Timer {
-        interval: root.burstInterval
-        onTriggered: root.bursting = false
-    }
-
     function reset(text, cursor) {
         undoStack = [];
         redoStack = [];
@@ -136,6 +131,11 @@ QtObject {
         target.cursorPosition = Math.min(step.cursor, step.text.length);
         applying = false;
         remember(step.text, step.cursor);
+    }
+
+    burstTimer: Timer {
+        interval: root.burstInterval
+        onTriggered: root.bursting = false
     }
 
 }

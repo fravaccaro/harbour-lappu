@@ -41,6 +41,15 @@ Page {
 
         }
 
+        ViewPlaceholder {
+            enabled: listView.count === 0 && !Lappu.trashBusy
+            text: qsTr("The trash is empty")
+            hintText: qsTr("A note deleted from the folder is kept here until Nextcloud lets go of it.")
+        }
+
+        VerticalScrollDecorator {
+        }
+
         header: Column {
             width: listView.width
             spacing: Theme.paddingMedium
@@ -122,7 +131,6 @@ Page {
             }
 
             menu: ContextMenu {
-
                 MenuItem {
                     text: qsTr("Restore")
                     onClicked: page.restore(item.note)
@@ -130,15 +138,6 @@ Page {
 
             }
 
-        }
-
-        ViewPlaceholder {
-            enabled: listView.count === 0 && !Lappu.trashBusy
-            text: qsTr("The trash is empty")
-            hintText: qsTr("A note deleted from the folder is kept here until Nextcloud lets go of it.")
-        }
-
-        VerticalScrollDecorator {
         }
 
     }

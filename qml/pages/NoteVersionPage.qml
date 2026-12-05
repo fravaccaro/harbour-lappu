@@ -48,7 +48,6 @@ Page {
         contentHeight: column.height + Theme.paddingLarge
 
         PullDownMenu {
-
             MenuItem {
                 text: qsTr("Restore this version")
                 onClicked: page.restore()

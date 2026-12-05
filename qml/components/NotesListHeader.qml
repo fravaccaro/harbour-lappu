@@ -49,14 +49,13 @@ Column {
     property bool searchVisible: false
     property string searchText: ""
     property Flickable flickable
+    // The height the view's contentY is measured against, kept from before the
+    // header last changed so the beginning can still be recognised after it.
+    property real _heightBeforeChange: 0
 
     signal conflictClicked()
     signal lockedClicked()
     signal searchRequested(string text)
-
-    // The height the view's contentY is measured against, kept from before the
-    // header last changed so the beginning can still be recognised after it.
-    property real _heightBeforeChange: 0
 
     function applySearchVisible() {
         if (root.searchVisible) {
@@ -138,7 +137,9 @@ Column {
                 font.pixelSize: Theme.fontSizeSmall
                 text: qsTr("%n note(s) changed on the server as well", "", root.conflictCount) + " " + qsTr("Tap to resolve.")
             }
+
         }
+
     }
 
     // Which notes are being held shut is the thing the message on its own

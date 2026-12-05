@@ -28,6 +28,9 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 
 Item {
+    // Text cannot be measured declaratively, and nothing outside this file
+    // reads the widths, so they are the one thing assigned rather than bound.
+
     id: root
 
     property string content
@@ -39,9 +42,6 @@ Item {
 
     signal linkActivated(string link)
 
-    // Text cannot be measured declaratively, and nothing outside this file
-    // reads the widths, so they are the one thing assigned rather than bound.
-    //
     // Both handlers that call this fire while the component is still being
     // built - the loader sets content and width as it creates it - and that is
     // before the bindings above have been evaluated, so there is no table to

@@ -33,7 +33,6 @@ PullDownMenu {
     signal searchToggled()
     signal newNoteClicked()
 
-
     MenuItem {
         text: qsTr("Refresh")
         onClicked: root.refreshClicked()

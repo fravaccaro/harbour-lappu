@@ -29,12 +29,22 @@ Page {
         // The lock is lifted on the server, so the refresh that sends the
         // change belongs on the page the user is looking at when they lift it.
         PullDownMenu {
-
             MenuItem {
                 text: qsTr("Refresh")
                 onClicked: app.syncNotes()
             }
 
+        }
+
+        // Nothing is kept between runs: a note the server is holding shut is
+        // found again by the refusal the next refresh earns.
+        ViewPlaceholder {
+            enabled: listView.count === 0
+            text: qsTr("Nothing is locked")
+            hintText: qsTr("A file locked on Nextcloud will re-appear after the next refresh.")
+        }
+
+        VerticalScrollDecorator {
         }
 
         header: Column {
@@ -117,7 +127,6 @@ Page {
             // The way out when a lock is not going to lift: the note goes back
             // to the version the server holds and stops being held shut.
             menu: ContextMenu {
-
                 MenuItem {
                     text: qsTr("Discard waiting change")
                     onClicked: page.discard(item.noteId)
@@ -125,17 +134,6 @@ Page {
 
             }
 
-        }
-
-        // Nothing is kept between runs: a note the server is holding shut is
-        // found again by the refusal the next refresh earns.
-        ViewPlaceholder {
-            enabled: listView.count === 0
-            text: qsTr("Nothing is locked")
-            hintText: qsTr("A file locked on Nextcloud will re-appear after the next refresh.")
-        }
-
-        VerticalScrollDecorator {
         }
 
     }

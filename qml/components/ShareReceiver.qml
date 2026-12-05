@@ -1,3 +1,4 @@
+import Nemo.DBus 2.0
 /*!
     \qmltype ShareReceiver
     \brief Hands on the text and the links other apps share with this one.
@@ -29,7 +30,6 @@
 */
 import QtQuick 2.0
 import Sailfish.Share 1.0
-import Nemo.DBus 2.0
 
 Item {
     id: receiver
@@ -76,7 +76,6 @@ Item {
             receiver.takeLink(resources);
         else
             receiver.takeText(resources);
-
     }
 
     // Used by the adaptor below to read a share configuration into resources.
@@ -89,15 +88,14 @@ Item {
     // instead, and a share arriving while the app was already open would
     // never reach here.
     DBusAdaptor {
-        path: "/share/note"
-        iface: "org.sailfishos.share"
-
         // Named for the method the share framework calls, not for what it does.
         function share(configuration) {
             sharedAction.loadConfiguration(configuration);
             receiver.takeShared(sharedAction.resources);
         }
 
+        path: "/share/note"
+        iface: "org.sailfishos.share"
     }
 
 }

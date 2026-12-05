@@ -5,9 +5,6 @@ import Sailfish.Silica 1.0
 Dialog {
     id: page
 
-    // Named so that a cover tap can tell an editor is already open rather
-    // than burying it under a second, empty copy of itself.
-    objectName: "noteEditPage"
     property int noteId: 0
     property string title
     property string content
@@ -39,6 +36,9 @@ Dialog {
 
     }
 
+    // Named so that a cover tap can tell an editor is already open rather
+    // than burying it under a second, empty copy of itself.
+    objectName: "noteEditPage"
     allowedOrientations: Orientation.All
     Component.onCompleted: {
         if (page.noteId === 0 && page.inheritCategory !== "")
@@ -115,6 +115,18 @@ Dialog {
                     clip: true
                     opacity: page.writing ? 0 : 1
 
+                    IconButton {
+                        id: favoriteButton
+
+                        icon.source: page.favorite ? "image://theme/icon-m-favorite-selected" : "image://theme/icon-m-favorite"
+                        // Disabled would dim the icon at once, ahead of the fade.
+                        onClicked: {
+                            if (!page.writing) {
+                                page.favorite = !page.favorite;
+                            }
+                        }
+                    }
+
                     Behavior on width {
                         NumberAnimation {
                             duration: 200
@@ -127,14 +139,6 @@ Dialog {
                         FadeAnimation {
                         }
 
-                    }
-
-                    IconButton {
-                        id: favoriteButton
-
-                        icon.source: page.favorite ? "image://theme/icon-m-favorite-selected" : "image://theme/icon-m-favorite"
-                        // Disabled would dim the icon at once, ahead of the fade.
-                        onClicked: if (!page.writing) page.favorite = !page.favorite
                     }
 
                 }
@@ -150,20 +154,6 @@ Dialog {
                 height: page.writing ? 0 : categoryButton.height
                 clip: true
                 opacity: page.writing ? 0 : 1
-
-                Behavior on height {
-                    NumberAnimation {
-                        duration: 200
-                        easing.type: Easing.InOutQuad
-                    }
-
-                }
-
-                Behavior on opacity {
-                    FadeAnimation {
-                    }
-
-                }
 
                 ValueButton {
                     id: categoryButton
@@ -196,6 +186,20 @@ Dialog {
 
                 }
 
+                Behavior on height {
+                    NumberAnimation {
+                        duration: 200
+                        easing.type: Easing.InOutQuad
+                    }
+
+                }
+
+                Behavior on opacity {
+                    FadeAnimation {
+                    }
+
+                }
+
             }
 
             // The tags stand in a slot of their own beside the category, and
@@ -215,6 +219,16 @@ Dialog {
                 visible: Lappu.tagsAvailable
                 opacity: tagSlot.folded ? 0 : 1
 
+                TagEditor {
+                    id: tagEditor
+
+                    width: parent.width
+                    // Seeded once rather than bound: what the user takes off
+                    // a note must not snap back to what it carried.
+                    Component.onCompleted: tagEditor.tags = page.tags
+                    suggestions: app.notes.tagPaths()
+                }
+
                 Behavior on height {
                     NumberAnimation {
                         duration: 200
@@ -227,16 +241,6 @@ Dialog {
                     FadeAnimation {
                     }
 
-                }
-
-                TagEditor {
-                    id: tagEditor
-
-                    width: parent.width
-                    // Seeded once rather than bound: what the user takes off
-                    // a note must not snap back to what it carried.
-                    Component.onCompleted: tagEditor.tags = page.tags
-                    suggestions: app.notes.tagPaths()
                 }
 
             }

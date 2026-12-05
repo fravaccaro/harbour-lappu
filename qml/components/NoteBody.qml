@@ -52,6 +52,7 @@ Column {
     function followLink(link) {
         if (String(link).indexOf("footnote:") !== 0)
             root.linkActivated(link);
+
     }
 
     function rebuild() {

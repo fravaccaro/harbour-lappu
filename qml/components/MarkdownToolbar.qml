@@ -201,12 +201,12 @@ Item {
     // lands on one already written. A note labelled in words keeps its words:
     // only the numbered ones are counted.
     function nextFootnoteId() {
-        var used = {};
+        var used = {
+        };
         var refs = target.text.match(/\[\^\d+\]/g) || [];
-        for (var i = 0; i < refs.length; ++i)
-            used[refs[i].substring(2, refs[i].length - 1)] = true;
+        for (var i = 0; i < refs.length; ++i) used[refs[i].substring(2, refs[i].length - 1)] = true
         var id = 1;
-        while (used[String(id)]) id += 1
+        while (used[String(id)])id += 1
         return id;
     }
 

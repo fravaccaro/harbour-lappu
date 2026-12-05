@@ -28,24 +28,9 @@ QtObject {
     property int uncategorizedCount: 0
     property string listTitle: qsTr("All")
     property ListModel allNotes
-
-    allNotes: ListModel {
-    }
-
     property ListModel visibleNotes
-
-    visibleNotes: ListModel {
-    }
-
     property ListModel categories
-
-    categories: ListModel {
-    }
-
     property ListModel tags
-
-    tags: ListModel {
-    }
 
     function categoryLabel(category) {
         return Format.categoryLabel(category);
@@ -455,4 +440,17 @@ QtObject {
     onSearchTextChanged: reloadVisible()
     onSortModeChanged: reloadVisible()
     onPinnedNoteIdChanged: applyPinned()
+
+    allNotes: ListModel {
+    }
+
+    visibleNotes: ListModel {
+    }
+
+    categories: ListModel {
+    }
+
+    tags: ListModel {
+    }
+
 }
