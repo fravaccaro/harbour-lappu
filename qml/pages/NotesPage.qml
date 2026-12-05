@@ -54,6 +54,7 @@ Page {
 
             header: NotesListHeader {
                 width: listView.width
+                flickable: listView
                 title: app.notes.listTitle
                 conflictCount: Lappu.conflictCount
                 lockedCount: Lappu.lockedCount
@@ -209,6 +210,7 @@ Page {
 
             header: NotesListHeader {
                 width: gridView.width
+                flickable: gridView
                 title: app.notes.listTitle
                 conflictCount: Lappu.conflictCount
                 lockedCount: Lappu.lockedCount

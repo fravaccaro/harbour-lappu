@@ -530,7 +530,7 @@
     </message>
     <message>
         <source>Tap to resolve.</source>
-        <translation type="unfinished"></translation>
+        <translation>Tocca per risolvere.</translation>
     </message>
 </context>
 <context>

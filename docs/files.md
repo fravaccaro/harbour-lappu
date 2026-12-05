@@ -71,7 +71,7 @@ A note can be deleted elsewhere - on the web page, or on another device - while 
 
 ## When the same note changed twice
 
-An edit sent to the server carries the **version of the note it was made from**, and the server refuses it if that is not the version it holds - which is exactly the case where someone else, or another device, changed the same note in the meantime. Nothing is lost by the refusal: the note stops being offered, the refresh carries on with everything else, and the notes page grows a row at the top counting the notes that are waiting to be settled.
+An edit sent to the server carries the **version of the note it was made from**, and the server refuses it if that is not the version it holds - which is exactly the case where someone else, or another device, changed the same note in the meantime. Nothing is lost by the refusal: the note stops being offered, the refresh carries on with everything else, and the notes page grows a row at the top counting the notes that are waiting to be settled. The row takes its place without moving the page under you: the title stays in view when you are at the top, and a list you are reading further down stays where it was.
 
 Tapping that row opens the two versions, the phone's above the server's, with three answers in the pulley menu:
 
