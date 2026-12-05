@@ -485,8 +485,8 @@
         <translation>Previous versions</translation>
     </message>
     <message>
-        <source>Previous versions of this note saved on Nextcloud. Your current version isn't listed here.</source>
-        <translation>Previous versions of this note saved on Nextcloud. Your current version isn't listed here.</translation>
+        <source>Previous versions of this note saved on Nextcloud. Your current version isn&apos;t listed here.</source>
+        <translation>Previous versions of this note saved on Nextcloud. Your current version isn&apos;t listed here.</translation>
     </message>
     <message>
         <source>No previous versions</source>
@@ -527,6 +527,10 @@
             <numerusform>%n note locked on the server</numerusform>
             <numerusform>%n notes locked on the server</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Tap to resolve.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
