@@ -484,7 +484,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Previous versions of this note saved on Nextcloud. Your current version isn't listed here.</source>
+        <source>Previous versions of this note saved on Nextcloud. Your current version isn&apos;t listed here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -524,6 +524,10 @@
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Tap to resolve.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

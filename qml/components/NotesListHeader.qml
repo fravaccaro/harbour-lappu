@@ -72,18 +72,51 @@ Column {
         id: conflictRow
 
         width: parent.width
+    height: Math.max(Theme.itemSizeSmall, contentRow.height + 2 * Theme.paddingSmall)
         visible: root.conflictCount > 0
         onClicked: root.conflictClicked()
 
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * Theme.horizontalPageMargin
+
+
+    Row {
+        id: contentRow
+        x: Theme.horizontalPageMargin
+        width: parent.width - 2 * Theme.horizontalPageMargin
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Theme.paddingMedium
+
+        HighlightImage {
+            id: warningIcon
             anchors.verticalCenter: parent.verticalCenter
-            truncationMode: TruncationMode.Fade
+            source: "image://theme/icon-m-warning"
+            color: Theme.errorColor
+            highlighted: conflictRow.highlighted
+        }
+
+        Label {
+            width: parent.width - warningIcon.width - parent.spacing
+            anchors.verticalCenter: parent.verticalCenter
+            wrapMode: Text.Wrap
             color: conflictRow.highlighted ? Theme.highlightColor : Theme.errorColor
             font.pixelSize: Theme.fontSizeSmall
-            text: qsTr("%n note(s) changed on the server as well", "", root.conflictCount)
+            
+            text: qsTr("%n note(s) changed on the server as well", "", root.conflictCount) + " " + qsTr("Tap to resolve.")
         }
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     }
 

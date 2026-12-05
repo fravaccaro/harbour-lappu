@@ -528,6 +528,10 @@
             <numerusform>%n note bloccate sul server</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Tap to resolve.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>NotesPage</name>
