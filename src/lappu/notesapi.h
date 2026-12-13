@@ -48,6 +48,10 @@ public:
     void createNote(const LocalNote &note);
     void updateNote(const LocalNote &note);
     void deleteNote(qint64 id);
+    // Whatever was asked for is no longer wanted. The request is let go of
+    // and the operation forgotten, so an answer that would have been read as
+    // the next one's cannot arrive: the account it was asked for has left.
+    void abandon();
 
 signals:
     void notesReady(const QVector<LocalNote> &notes);

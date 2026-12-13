@@ -593,9 +593,20 @@ void Session::logout()
     // changes and the questions the server has never seen: the page before
     // this one is where that is said, and `owedCount` is what it counts.
     cancelLogin();
+    // Whatever the server was being asked is no longer wanted, and an answer
+    // arriving afterwards would write about the account that has just left
+    // into a cache emptied for the next one. It is let go of before anything
+    // is cleared, so nothing can land in between.
+    m_api.abandon();
+    m_qown.abandon();
     m_syncTimer.stop();
     m_syncedOnStart = false;
     m_reconciling = false;
+    m_pending.clear();
+    m_inFlight = LocalNote();
+    m_pullAfter = false;
+    m_announce = false;
+    m_owedWhileBusy = false;
     m_config->clearCredentials();
     m_config->setCoverNoteId(0);
     m_cache.clear();
@@ -608,10 +619,9 @@ void Session::logout()
     emit conflictsChanged();
     m_locked.clear();
     emit lockedChanged();
-    // What the server carries is the server's, and there is no longer one. A
-    // probe still travelling would answer about the account just left, and
-    // anything waiting on it would be sent on behalf of that account.
-    m_qown.forget();
+    // What the server carries is the server's, and there is no longer one. The
+    // probe was abandoned above, and anything waiting on it belonged to the
+    // account that has just left.
     setQownNotes(false);
     // The tags belong to the note folder of the account being left, and what
     // was owed on them is owed to nobody now.

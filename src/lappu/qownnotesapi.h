@@ -36,6 +36,11 @@ public:
     // on behalf of is gone: the answer would be about a server the app has
     // signed out of, and is dropped rather than reported.
     void forget();
+    // Everything this API has travelling is let go of, for the same reason
+    // and for the rest of its requests too: an answer about the tags, the
+    // trash, the folders or the history of a note is an answer about the
+    // account that has just left.
+    void abandon();
 
     // The tags of the note folder, which the app keeps in the database its
     // desktop and Android clients keep them in rather than on the notes.

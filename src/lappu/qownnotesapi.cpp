@@ -311,6 +311,18 @@ void QownNotesApi::forget()
     m_versionNote = 0;
 }
 
+void QownNotesApi::abandon()
+{
+    m_http.abandon();
+    m_tagHttp.abandon();
+    m_trashHttp.abandon();
+    m_folderHttp.abandon();
+    m_versionHttp.abandon();
+    // Nothing is on its way any more, so nothing is left to be counted.
+    m_outstanding = 0;
+    forget();
+}
+
 // A server that answers anything else has not said the app is there, and
 // nothing about a missing app is worth reporting as having gone wrong: a sync
 // of the notes themselves says whatever is to be said about the server.

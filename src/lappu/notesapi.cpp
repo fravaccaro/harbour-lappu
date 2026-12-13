@@ -218,6 +218,13 @@ void NotesApi::deleteNote(qint64 id)
     send("DELETE", notePath(id), QByteArray());
 }
 
+void NotesApi::abandon()
+{
+    m_http.abandon();
+    m_operation = Idle;
+    m_pendingId = 0;
+}
+
 void NotesApi::onFinished(int status, const QByteArray &body)
 {
     const Operation operation = m_operation;
