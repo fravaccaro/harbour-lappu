@@ -125,6 +125,10 @@ public:
     // Answers with the id the note was saved under, which for a new note is
     // the temporary one it borrows until the server names it, so the caller
     // can go on to say something else about the note it has just written.
+    // 0 is the other answer: the device could not keep the note, nothing was
+    // offered to the server, and the reason has been said. It is an id no
+    // note has, so a caller with anything left to do about that note has to
+    // look at it.
     Q_INVOKABLE int saveNote(int noteId, const QString &title, const QString &content,
                              const QString &category, bool favorite,
                              const QString &base);
@@ -300,11 +304,13 @@ private:
     void onUpdated(const LocalNote &note);
     void onDeleted(qint64 id);
     // Takes the answer to a write onto the row it was made from, settling it
-    // unless the user has written to that row again in the meantime.
-    void settleWritten(const LocalNote &saved);
+    // unless the user has written to that row again in the meantime. Answers
+    // whether the cache took the answer: a row it would not write stays owed
+    // under the id it has, which is nothing lost but is worth saying.
+    bool settleWritten(const LocalNote &saved);
     // Moves the row onto the id and version the server just gave it while
     // leaving it owed, for when a newer edit is waiting on it.
-    void keepOwedOver(const LocalNote &saved);
+    bool keepOwedOver(const LocalNote &saved);
     // Starts an owed edit again as a note of its own, for when the server
     // turns out no longer to have the note it was made on.
     void restartOwed(const LocalNote &mine);
@@ -319,11 +325,17 @@ private:
     // Lets go of what is owed on one note and asks for the version the server
     // holds, for when the user would rather have the note back than go on
     // waiting for a change to be taken.
-    void abandonOwed(qint64 noteId);
+    bool abandonOwed(qint64 noteId);
     void settleOrAsk(const LocalNote &mine, const LocalNote &theirs);
     int indexOfConflict(qint64 noteId) const;
     bool takeConflict(qint64 noteId, QPair<LocalNote, LocalNote> *pair);
-    void store(const LocalNote &note);
+    // Writes a change to the cache and offers it to the server. False means
+    // the device would not write it, and nothing was offered.
+    bool store(const LocalNote &note);
+    // A write the device refused: a disk with no room left, or a notes file
+    // gone bad. It is always said, a change that did not land being otherwise
+    // invisible until it is missing.
+    void reportUnwritable();
     void pushDirty();
     // Sends what the user marked while a run was going out, which pushDirty()
     // could only note down at the time.

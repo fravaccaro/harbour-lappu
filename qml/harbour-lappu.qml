@@ -15,6 +15,10 @@ ApplicationWindow {
     property string pendingShare
     // A New note asked for from the cover before the app was ready to open one.
     property bool pendingNewNote: false
+    // A note an editor could not keep on the device: the write is refused
+    // after the dialog has already accepted, so the text is carried here and
+    // handed to an editor of its own rather than going with that dialog.
+    property var unsavedDraft: null
 
     function showMain() {
         if (pageStack.busy) {
@@ -185,6 +189,31 @@ ApplicationWindow {
         });
     }
 
+    // An editor is taken as accepted before the note it wrote is known to be
+    // kept, so what the device would not write is handed back here and given
+    // to another editor once this one has gone. It is the same note, offered
+    // against the version it was read at, so a retry is no different from the
+    // save that failed.
+    function keepUnsavedDraft(draft) {
+        unsavedDraft = draft;
+        reopenDraft.restart();
+    }
+
+    function reopenUnsavedDraft() {
+        if (!unsavedDraft)
+            return ;
+        // The dialog is still being put away, and a page pushed under that
+        // transition would be thrown away with it.
+        if (pageStack.busy) {
+            reopenDraft.restart();
+            return ;
+        }
+
+        var draft = unsavedDraft;
+        unsavedDraft = null;
+        pageStack.push(Qt.resolvedUrl("pages/NoteEditPage.qml"), draft);
+    }
+
     initialPage: Lappu.ready ? (Lappu.configured ? notesPage : loginPage) : startPage
     cover: Qt.resolvedUrl("cover/CoverPage.qml")
     allowedOrientations: defaultAllowedOrientations
@@ -214,6 +243,13 @@ ApplicationWindow {
 
         interval: 100
         onTriggered: app.flushPending()
+    }
+
+    Timer {
+        id: reopenDraft
+
+        interval: 100
+        onTriggered: app.reopenUnsavedDraft()
     }
 
     Component {

@@ -735,6 +735,11 @@ void Session::fetchNotes()
 void Session::onNotesReady(const QVector<LocalNote> &notes)
 {
     setBusy(false);
+    // A pull the device could not write is left for the next one rather than
+    // said here: it is the server's own listing, the cache it rolled back to
+    // is what was there before, and a device with no room would make a
+    // message of every refresh. What the user's own writes meet is said at
+    // the edit, where it explains itself.
     m_cache.applyRemote(notes);
     reloadModels();
     // The wait counts from the last sync rather than from when it was asked for.
@@ -752,7 +757,7 @@ void Session::onNotesReady(const QVector<LocalNote> &notes)
 void Session::onCreated(qint64 localId, const LocalNote &note)
 {
     ++m_pushed;
-    settleWritten(note);
+    const bool recorded = settleWritten(note);
     // The note the cover points at has just been given its server id. Both
     // ways of taking the answer leave the row under that id.
     if (m_config->coverNoteId() == localId)
@@ -760,8 +765,10 @@ void Session::onCreated(qint64 localId, const LocalNote &note)
 
     reloadModels();
     // Tags given to the note before the server had named it are owed on the
-    // id it has just been given, and can go out now that there is one.
-    m_cache.moveOwedTags(localId, note.id);
+    // id it has just been given, and can go out now that there is one. A row
+    // the cache would not take has not been given it yet, and keeps them.
+    if (recorded)
+        m_cache.moveOwedTags(localId, note.id);
     pushOwedTags();
     pushNext();
 }
@@ -783,15 +790,20 @@ void Session::onDeleted(qint64 id)
 {
     ++m_pushed;
     const LocalNote mine = m_cache.note(id);
-    m_cache.remove(id);
+    // The row goes only once what replaces it is written: restartOwed() moves
+    // the edit onto an id of its own in one write, so a device that will not
+    // take it leaves the change where it was rather than losing it between
+    // the two.
     if (!mine.deleted && mine.dirty)
         restartOwed(mine);
+    else
+        m_cache.remove(id);
 
     reloadModels();
     pushNext();
 }
 
-void Session::settleWritten(const LocalNote &saved)
+bool Session::settleWritten(const LocalNote &saved)
 {
     const LocalNote now = m_cache.note(m_inFlight.id);
     // A row written to again while the answer travelled: settling it against
@@ -800,28 +812,32 @@ void Session::settleWritten(const LocalNote &saved)
     // since settling would unmark it.
     const bool writtenAgain = now.id != 0
             && (now.deleted || !sameNote(now, m_inFlight));
-    if (writtenAgain) {
-        keepOwedOver(saved);
-        return;
-    }
+    if (writtenAgain)
+        return keepOwedOver(saved);
 
-    m_cache.markClean(m_inFlight.id, saved);
+    if (m_cache.markClean(m_inFlight.id, saved))
+        return true;
+
+    reportUnwritable();
+    return false;
 }
 
 // The server's id and version are adopted so the next run writes over what
 // this one just wrote, rather than being refused for holding an older version
-// or starting a second copy of a note that now exists.
-void Session::keepOwedOver(const LocalNote &saved)
+// or starting a second copy of a note that now exists. The row it was written
+// against is replaced rather than dropped and written again, so a device that
+// will not take the new one keeps the edit where it is.
+bool Session::keepOwedOver(const LocalNote &saved)
 {
     LocalNote owed = m_cache.note(m_inFlight.id);
-    if (owed.id != saved.id) {
-        m_cache.moveOwedTags(owed.id, saved.id);
-        m_cache.remove(owed.id);
-    }
-
+    const qint64 writtenUnder = owed.id;
     owed.id = saved.id;
     owed.etag = saved.etag;
-    m_cache.upsertLocal(owed);
+    if (m_cache.moveOwed(writtenUnder, owed))
+        return true;
+
+    reportUnwritable();
+    return false;
 }
 
 void Session::restartOwed(const LocalNote &mine)
@@ -832,7 +848,12 @@ void Session::restartOwed(const LocalNote &mine)
     fresh.id = m_cache.nextTempId();
     fresh.etag.clear();
     fresh.deleted = false;
-    m_cache.upsertLocal(fresh);
+    // The row the edit was made on goes as this one arrives, in one write.
+    if (!m_cache.moveOwed(mine.id, fresh)) {
+        reportUnwritable();
+        return;
+    }
+
     // It goes out in this run, as the new note it now is.
     m_pending.append(fresh);
     if (m_config->coverNoteId() == mine.id)
@@ -931,8 +952,14 @@ void Session::resolveKeepMine(int noteId)
     if (!takeConflict(noteId, &pair))
         return;
 
-    m_cache.setEtag(pair.first.id, pair.second.etag);
     emit conflictsChanged();
+    // A device that will not take the version leaves the row as it was and
+    // the answer standing: the next refusal asks the same question again.
+    if (!m_cache.setEtag(pair.first.id, pair.second.etag)) {
+        reportUnwritable();
+        return;
+    }
+
     // An answer given while the rest of the run is still going out stops at
     // pushDirty()'s own busy guard. Nothing is lost by that: the row is dirty
     // and now carries the version the server asked for, so the next sync
@@ -946,9 +973,15 @@ void Session::resolveKeepTheirs(int noteId)
     if (!takeConflict(noteId, &pair))
         return;
 
-    m_cache.markClean(noteId, pair.second);
-    reloadModels();
     emit conflictsChanged();
+    // A row the device would not write stays owed, with the text written here
+    // still on it: the next run earns the same refusal and asks again.
+    if (!m_cache.markClean(noteId, pair.second)) {
+        reportUnwritable();
+        return;
+    }
+
+    reloadModels();
 }
 
 // The cover keeps its pin on the original id: that is the note the user
@@ -964,15 +997,28 @@ void Session::resolveKeepBoth(int noteId)
     const LocalNote mine = m_cache.note(noteId);
     const LocalNote fork = forkedOnto(mine.id != 0 && !mine.deleted ? mine : pair.first,
                                       m_cache.nextTempId());
+    // The fork is written before the original is settled: a device that will
+    // not take it then leaves both texts where they were rather than keeping
+    // one of them and forgetting the other.
+    if (!m_cache.upsertLocal(fork)) {
+        emit conflictsChanged();
+        reportUnwritable();
+        return;
+    }
+
     // Written to the cache rather than through store(), which would push as
     // well and so re-enter a queue that may still be draining.
-    m_cache.upsertLocal(fork);
-    m_cache.markClean(noteId, pair.second);
+    const bool original = m_cache.markClean(noteId, pair.second);
     // The fork borrows a negative id, so it goes out as a new note, and a
     // note the server has never seen has no version to be refused over.
     m_pending.append(fork);
     reloadModels();
     emit conflictsChanged();
+    if (!original) {
+        reportUnwritable();
+        return;
+    }
+
     // With a run still draining this stops at the busy guard, the queue it
     // was just added to being the one that carries it; with nothing in
     // flight it starts a run and finds the same row in the cache.
@@ -1228,7 +1274,11 @@ void Session::setNoteTags(int noteId, const QStringList &paths)
         return;
     }
 
-    m_cache.setOwedTags(note.id, wanted);
+    if (!m_cache.setOwedTags(note.id, wanted)) {
+        reportUnwritable();
+        return;
+    }
+
     emit tagsChanged();
     pushOwedTags();
 }
@@ -1414,20 +1464,23 @@ void Session::onTrashFailed(const QString &error)
 // Only a note the server knows can be put back the way the server holds it,
 // which is why a note it has never seen is turned away here as well as by
 // its caller.
-void Session::abandonOwed(qint64 noteId)
+bool Session::abandonOwed(qint64 noteId)
 {
     if (noteId <= 0)
-        return;
+        return false;
 
     QPair<LocalNote, LocalNote> asked;
     if (takeConflict(noteId, &asked))
         emit conflictsChanged();
 
-    m_cache.abandonOwed(noteId);
+    if (!m_cache.abandonOwed(noteId))
+        return false;
+
     // The row is left holding the edit until the server's own version is
     // fetched over it, a pull being the only thing that carries one.
     m_pullAfter = true;
     reloadModels();
+    return true;
 }
 
 void Session::discardLocal(int noteId)
@@ -1436,7 +1489,14 @@ void Session::discardLocal(int noteId)
     if (note.id <= 0 || !(note.dirty || note.deleted))
         return;
 
-    abandonOwed(note.id);
+    // A change the device would not let go of is still owed and still shown
+    // on the note: the refusal is said rather than a refresh asked for that
+    // would only bring the same change back.
+    if (!abandonOwed(note.id)) {
+        reportUnwritable();
+        return;
+    }
+
     // With a run in flight the pull it was just promised carries the note
     // back; with nothing going out there is no drain to wait for.
     if (!m_busy)
@@ -1475,11 +1535,29 @@ void Session::onUnauthorized(const QString &error)
     setError(error);
 }
 
-void Session::store(const LocalNote &note)
+bool Session::store(const LocalNote &note)
 {
-    m_cache.upsertLocal(note);
+    // Nothing is offered to the server for a change the device did not keep:
+    // the queue is read out of the cache, so there would be nothing to send.
+    if (!m_cache.upsertLocal(note)) {
+        reportUnwritable();
+        return false;
+    }
+
     reloadModels();
     pushDirty();
+    return true;
+}
+
+// A change the device refused is said rather than swallowed: the page would
+// otherwise show what was never kept, and a note the editor saves is one the
+// next sync could not send either. It is a notice rather than the error line
+// for the reason a refusal is: it belongs to the edit rather than to a sync
+// the user may not have asked for.
+void Session::reportUnwritable()
+{
+    emit notice(tr("The change could not be saved on this device. There may be "
+                   "no room left for the notes."));
 }
 
 QString Session::versionOfNote(int noteId) const
@@ -1517,7 +1595,11 @@ int Session::saveNote(int noteId, const QString &title, const QString &content,
     if (sameNoteStill && !base.isEmpty() && base != note.etag)
         note.etag = base;
 
-    store(note);
+    // 0 is no note at all, so it is the one answer for "this was not kept":
+    // there is no id to go on with, and the refusal has already been said.
+    if (!store(note))
+        return 0;
+
     return note.id;
 }
 
@@ -1548,11 +1630,15 @@ void Session::deleteNote(int noteId)
         return;
 
     // A note the server never saw can go at once; the rest must be deleted
-    // there too, so it is only marked here.
-    if (isLocalOnly(note))
-        m_cache.remove(note.id);
-    else
-        m_cache.markDeleted(note.id);
+    // there too, so it is only marked here. A device that will not take the
+    // mark leaves the note where it is rather than having it come back from
+    // the next pull without a word.
+    const bool gone = isLocalOnly(note) ? m_cache.remove(note.id)
+                                        : m_cache.markDeleted(note.id);
+    if (!gone) {
+        reportUnwritable();
+        return;
+    }
 
     reloadModels();
     pushDirty();

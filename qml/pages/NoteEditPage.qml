@@ -34,13 +34,36 @@ Dialog {
     }
 
     // The note is saved first, since a note the server has never seen is
-    // given the id its tags are kept under here.
+    // given the id its tags are kept under here. 0 is a note this device
+    // could not keep: the window takes the text back and opens an editor with
+    // it again, so it is not lost with the dialog that wrote it.
     function save() {
         var id = app.notes.saveNote(page.noteId, titleField.text, bodyField.text,
                                     page.category, page.favorite, page.version);
+        if (id === 0) {
+            page.keepDraft();
+            return;
+        }
+
         if (Lappu.tagsAvailable)
             app.notes.saveTags(id, tagEditor.tags);
 
+    }
+
+    // What the editor was holding, as the properties another editor takes.
+    // Nothing about the note is looked up again: the version is the one this
+    // text was written from, which is what the failed write was offered
+    // against.
+    function keepDraft() {
+        app.keepUnsavedDraft({
+            "noteId": page.noteId,
+            "title": titleField.text,
+            "content": bodyField.text,
+            "category": page.category,
+            "favorite": page.favorite,
+            "tags": tagEditor.tags,
+            "version": page.version
+        });
     }
 
     // Named so that a cover tap can tell an editor is already open rather

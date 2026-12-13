@@ -215,7 +215,11 @@ LocalNote NotesCache::readNote(const QSqlQuery &query) const
     return note;
 }
 
-void NotesCache::write(const LocalNote &note)
+// The one place a note row reaches the database. It answers whether the row
+// was written at all: a device with no room left, or a file gone bad, refuses
+// silently otherwise, and an edit believed kept but never written is one the
+// next sync cannot send either.
+bool NotesCache::write(const LocalNote &note)
 {
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("INSERT OR REPLACE INTO notes (") + columns()
@@ -230,17 +234,17 @@ void NotesCache::write(const LocalNote &note)
     query.addBindValue(note.dirty);
     query.addBindValue(note.deleted);
     query.addBindValue(note.modified);
-    query.exec();
+    return query.exec();
 }
 
-void NotesCache::upsertLocal(const LocalNote &note)
+bool NotesCache::upsertLocal(const LocalNote &note)
 {
     if (!isOpen())
-        return;
+        return false;
 
     LocalNote owed = note;
     owed.dirty = true;
-    write(owed);
+    return write(owed);
 }
 
 qint64 NotesCache::nextTempId() const
@@ -255,83 +259,115 @@ qint64 NotesCache::nextTempId() const
     return qMin(query.value(0).toLongLong(), Q_INT64_C(0)) - 1;
 }
 
-void NotesCache::markDeleted(qint64 id)
+bool NotesCache::markDeleted(qint64 id)
 {
     if (!isOpen())
-        return;
+        return false;
 
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("UPDATE notes SET deleted = 1, dirty = 1 WHERE id = ?"));
     query.addBindValue(id);
-    query.exec();
+    return query.exec();
 }
 
 // The edit is let go of and the row is left holding what it holds until the
 // next pull writes the server's version over it. The delete goes with it: a
 // note whose delete the server refused is still there to be shown.
-void NotesCache::abandonOwed(qint64 id)
+bool NotesCache::abandonOwed(qint64 id)
 {
     if (!isOpen())
-        return;
+        return false;
 
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("UPDATE notes SET dirty = 0, deleted = 0 WHERE id = ?"));
     query.addBindValue(id);
-    query.exec();
+    return query.exec();
 }
 
-void NotesCache::setEtag(qint64 id, const QString &etag)
+bool NotesCache::setEtag(qint64 id, const QString &etag)
 {
     if (!isOpen())
-        return;
+        return false;
 
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("UPDATE notes SET etag = ? WHERE id = ?"));
     query.addBindValue(etag);
     query.addBindValue(id);
-    query.exec();
+    return query.exec();
 }
 
-void NotesCache::markClean(qint64 oldId, const LocalNote &note)
+bool NotesCache::markClean(qint64 oldId, const LocalNote &note)
 {
-    if (!isOpen())
-        return;
-
     LocalNote settled = note;
     settled.dirty = false;
     settled.deleted = false;
-    if (oldId != settled.id) {
-        // Tags set on a note the server had not yet named are owed on the id
-        // it has just been given, the row they were written against being
-        // about to go.
-        moveOwedTags(oldId, settled.id);
-        remove(oldId);
-    }
-
-    write(settled);
+    return replace(oldId, settled);
 }
 
-void NotesCache::remove(qint64 id)
+// A note the server has just named, whose edit is not settled yet: the row it
+// was written against is carried onto the new id, still owed, and goes out in
+// the run that is already draining.
+bool NotesCache::moveOwed(qint64 oldId, const LocalNote &note)
+{
+    LocalNote owed = note;
+    owed.dirty = true;
+    return replace(oldId, owed);
+}
+
+// The row a note was written against, swapped for the row that stands under
+// the id the server has given it, as one transaction: what is owed on the old
+// id goes with it, and the old row goes only once the new one is written. A
+// device that will not write then keeps the note under the id it had, still
+// owed, rather than losing it between the two.
+bool NotesCache::replace(qint64 oldId, const LocalNote &note)
 {
     if (!isOpen())
-        return;
+        return false;
+
+    if (oldId == note.id)
+        return write(note);
+
+    if (!m_db.transaction())
+        return false;
+
+    if (!moveOwedTags(oldId, note.id) || !write(note) || !remove(oldId)) {
+        m_db.rollback();
+        return false;
+    }
+
+    if (!m_db.commit()) {
+        m_db.rollback();
+        return false;
+    }
+
+    return true;
+}
+
+bool NotesCache::remove(qint64 id)
+{
+    if (!isOpen())
+        return false;
 
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("DELETE FROM notes WHERE id = ?"));
     query.addBindValue(id);
-    query.exec();
+    if (!query.exec())
+        return false;
+
     // A note that is gone carries nothing, and owes nothing on what it used
     // to carry.
-    forgetTagsOf(id);
+    return forgetTagsOf(id);
 }
 
-void NotesCache::forgetTagsOf(qint64 noteId)
+bool NotesCache::forgetTagsOf(qint64 noteId)
 {
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("DELETE FROM note_tags WHERE note_id = ?"));
     query.addBindValue(noteId);
-    query.exec();
-    clearOwedTags(noteId);
+    if (!query.exec())
+        return false;
+
+    return clearOwedTags(noteId);
 }
 
 void NotesCache::clear()
@@ -343,39 +379,60 @@ void NotesCache::clear()
     query.exec(QStringLiteral("DELETE FROM notes"));
 }
 
-void NotesCache::applyRemote(const QVector<LocalNote> &notes)
+// The pull is one transaction and one answer: a write the device will not
+// take leaves the cache as it stood rather than with half a pull written over
+// it, and the next read asks again. A half-written pull would be worse than
+// none - notes dropped from the cache by the listing that did land, notes
+// left stale by the ones that did not.
+bool NotesCache::applyRemote(const QVector<LocalNote> &notes)
 {
     if (!isOpen())
-        return;
+        return false;
 
-    m_db.transaction();
+    if (!m_db.transaction())
+        return false;
+
     for (int i = 0; i < notes.size(); ++i) {
         const LocalNote mine = note(notes.at(i).id);
         if (mine.id != 0 && stillOwed(mine, notes.at(i)))
             continue;
 
-        write(notes.at(i));
+        if (!write(notes.at(i))) {
+            m_db.rollback();
+            return false;
+        }
     }
-    dropMissing(notes);
-    dropOrphanTags();
-    m_db.commit();
+
+    if (!dropMissing(notes) || !dropOrphanTags()) {
+        m_db.rollback();
+        return false;
+    }
+
+    if (!m_db.commit()) {
+        m_db.rollback();
+        return false;
+    }
+
+    return true;
 }
 
 // Tags of notes that are no longer here. A note deleted from this device
 // takes its own with it, but one taken away elsewhere is only noticed by a
 // pull, and tags owed on it would be offered to a server that has no such
 // note to put them on.
-void NotesCache::dropOrphanTags()
+bool NotesCache::dropOrphanTags()
 {
     QSqlQuery query(m_db);
-    query.exec(QStringLiteral("DELETE FROM note_tags"
-                              " WHERE note_id NOT IN (SELECT id FROM notes)"));
-    query.exec(QStringLiteral("DELETE FROM owed_tags"
-                              " WHERE note_id NOT IN (SELECT id FROM notes)"));
+    if (!query.exec(QStringLiteral("DELETE FROM note_tags"
+                                   " WHERE note_id NOT IN (SELECT id FROM notes)")))
+        return false;
+
+    return query.exec(QStringLiteral("DELETE FROM owed_tags"
+                                     " WHERE note_id NOT IN (SELECT id FROM notes)"));
 }
 
 // Notes the server no longer lists are gone, unless they are only here so far.
-void NotesCache::dropMissing(const QVector<LocalNote> &notes)
+bool NotesCache::dropMissing(const QVector<LocalNote> &notes)
 {
     QString sql = QStringLiteral("DELETE FROM notes WHERE dirty = 0 AND deleted = 0");
     const QStringList ids = idList(notes);
@@ -383,7 +440,7 @@ void NotesCache::dropMissing(const QVector<LocalNote> &notes)
         sql += QStringLiteral(" AND id NOT IN (") + ids.join(QStringLiteral(",")) + QLatin1Char(')');
 
     QSqlQuery query(m_db);
-    query.exec(sql);
+    return query.exec(sql);
 }
 
 void NotesCache::applyTags(const QVector<NoteTag> &tags, const QString &etag, bool writable)
@@ -566,28 +623,28 @@ QStringList NotesCache::tagsOf(qint64 noteId) const
     return paths;
 }
 
-void NotesCache::setOwedTags(qint64 noteId, const QStringList &paths)
+bool NotesCache::setOwedTags(qint64 noteId, const QStringList &paths)
 {
     if (!isOpen())
-        return;
+        return false;
 
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("INSERT OR REPLACE INTO owed_tags (note_id, paths)"
                                  " VALUES (?, ?)"));
     query.addBindValue(noteId);
     query.addBindValue(joinPaths(paths));
-    query.exec();
+    return query.exec();
 }
 
-void NotesCache::clearOwedTags(qint64 noteId)
+bool NotesCache::clearOwedTags(qint64 noteId)
 {
     if (!isOpen())
-        return;
+        return false;
 
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("DELETE FROM owed_tags WHERE note_id = ?"));
     query.addBindValue(noteId);
-    query.exec();
+    return query.exec();
 }
 
 // A note may owe the server no tags at all, which is not the same as owing it
@@ -633,14 +690,21 @@ QVector<qint64> NotesCache::notesOwingTags() const
     return ids;
 }
 
-void NotesCache::moveOwedTags(qint64 oldId, qint64 newId)
+// Written onto the new id before it is taken off the old, so a device that
+// refuses leaves the tags owed twice rather than not at all.
+bool NotesCache::moveOwedTags(qint64 oldId, qint64 newId)
 {
-    if (!isOpen() || oldId == newId || !owesTags(oldId))
-        return;
+    if (!isOpen())
+        return false;
+
+    if (oldId == newId || !owesTags(oldId))
+        return true;
 
     const QStringList paths = owedTags(oldId);
-    clearOwedTags(oldId);
-    setOwedTags(newId, paths);
+    if (!setOwedTags(newId, paths))
+        return false;
+
+    return clearOwedTags(oldId);
 }
 
 void NotesCache::clearTags()

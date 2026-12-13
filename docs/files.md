@@ -45,6 +45,12 @@ A note created offline is listed and can be opened and edited like any other; it
 
 A network that accepts the connection but never answers - a café or hotel Wi-Fi waiting for you to agree to its terms is the usual culprit - is given about half a minute of silence before the refresh is abandoned and said to have failed. A slow answer is not cut off: the wait only runs out while nothing at all is arriving.
 
+## When the phone cannot keep a note
+
+The notes live in a file on the phone, and a phone with no room left - or a file that cannot be written any more - is the one thing that can stand between an edit and being kept. Lappu says so rather than pretending: *The change could not be saved on this device. There may be no room left for the notes.*
+
+A tick or a favourite that could not be kept goes back to what it was, and nothing is sent to the server that the phone did not keep. A note the editor could not keep is not lost with the dialog either: it opens again with the text still in it, so **Save** can be tried once there is room. Nothing already written is touched by the write that failed, and the note keeps the version it had.
+
 ## When the server will not take a note
 
 A refusal that names one note costs that note its turn and nothing more: the rest of what is owed still goes out in the same refresh, and the refused note stays owed for the next one. **Nothing you wrote is ever thrown away by a refusal**, whatever its reason. You are told the moment it happens, rather than only on some later refresh - the change was yours, and a box that did not stay ticked is worth a word.
