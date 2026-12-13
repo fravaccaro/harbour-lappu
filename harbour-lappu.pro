@@ -72,6 +72,7 @@ DISTFILES += \
     qml/components/LappuNotification.qml \
     qml/components/LappuSupportDialog.qml \
     qml/components/MarkdownCode.qml \
+    qml/components/MarkdownListItem.qml \
     qml/components/MarkdownTable.qml \
     qml/components/MarkdownToolbar.qml \
     qml/components/NoteBody.qml \

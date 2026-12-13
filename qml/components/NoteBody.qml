@@ -9,7 +9,14 @@ import Sailfish.Silica 1.0
     \c {* [x] } or \c {+ [ ] } - becomes a full-width tap target, a heading is
     set in its own size, a quote gets a bar beside it, a fenced code block is
     drawn as code and a GitHub-style table as a grid; every other line becomes
-    rich text. A nested item is indented as it was written.
+    rich text. An item of a list - a bullet, the number of an ordered item or
+    a task's checkbox - is drawn in a gutter of its own with its text beside
+    it, so a line that wraps lines up under its text, and a nested item is set
+    a step further in for each level it was written at.
+
+    A list is given room above and below as a whole while its own items are
+    only nudged apart, and a heading is given room above and beyond it, except
+    at the very top of the note, where there is nothing to be parted from.
 
     A footnote reference - \c {[^1]} - is drawn as the number its note was
     given, and the notes themselves are gathered under a rule at the foot of
@@ -70,6 +77,15 @@ Column {
         return level === 2 ? Theme.fontSizeLarge : Theme.fontSizeMedium;
     }
 
+    // What a row asked for above it, as the row named it: a little between the
+    // items of one list, the room a list and a heading are set apart by.
+    function gapOf(gap) {
+        if (gap === "small")
+            return Theme.paddingSmall;
+
+        return gap === "medium" ? Theme.paddingMedium : 0;
+    }
+
     onContentChanged: root.rebuild()
     Component.onCompleted: root.rebuild()
 
@@ -82,40 +98,31 @@ Column {
         delegate: Column {
             width: root.width
 
-            BackgroundItem {
-                id: taskRow
-
+            // The room this row asked for, as a row of its own rather than as
+            // a margin: a Column positions its children, so nothing here can
+            // move itself.
+            Item {
                 width: parent.width
-                height: Math.max(Theme.itemSizeSmall, taskLabel.height + 2 * Theme.paddingSmall)
-                visible: kind === "task"
-                enabled: !root.readOnly
-                onClicked: root.taskClicked(model.lineIndex)
-
-                Label {
-                    id: checkGlyph
-
-                    x: Theme.horizontalPageMargin + indent * Theme.paddingLarge
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: taskRow.highlighted ? Theme.highlightColor : Theme.primaryColor
-                    text: done ? "\u2611" : "\u2610"
-                }
-
-                Label {
-                    id: taskLabel
-
-                    x: checkGlyph.x + checkGlyph.width + Theme.paddingMedium
-                    width: parent.width - x - Theme.horizontalPageMargin
-                    anchors.verticalCenter: parent.verticalCenter
-                    wrapMode: Text.WordWrap
-                    textFormat: Text.RichText
-                    color: taskRow.highlighted ? Theme.highlightColor : (done ? Theme.secondaryColor : Theme.primaryColor)
-                    text: html
-                }
-
+                height: root.gapOf(gapBefore)
             }
 
-            // Prose, a bullet and a heading are one label: a heading differs
-            // only in the weight and size it is set in.
+            // A bullet, a number and a checkbox are one layout: the marker in
+            // a gutter and the text hanging beside it.
+            MarkdownListItem {
+                width: parent.width
+                visible: model.kind === "bullet" || model.kind === "ordered" || model.kind === "task"
+                marker: model.marker
+                html: model.html
+                task: model.kind === "task"
+                done: model.done
+                readOnly: root.readOnly
+                indent: model.indent
+                onTaskClicked: root.taskClicked(model.lineIndex)
+                onLinkActivated: root.followLink(link)
+            }
+
+            // Prose and a heading are one label: a heading differs only in the
+            // weight and size it is set in.
             Label {
                 x: Theme.horizontalPageMargin + indent * Theme.paddingLarge
                 width: parent.width - x - Theme.horizontalPageMargin

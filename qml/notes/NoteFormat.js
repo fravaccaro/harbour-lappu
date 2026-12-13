@@ -15,9 +15,9 @@ function stripTables(t) {
 }
 
 // What a line is marked as: the hashes of a heading, the fence of a code
-// block, the > of a quote, the bullet of a list and the brackets of a task.
-// The task is taken off before the bullet, being also a bullet. A footnote
-// keeps what it says and gives up the label that named it.
+// block, the > of a quote, the bullet or number of a list item and the
+// brackets of a task. The task is taken off before the bullet, being also a
+// bullet. A footnote keeps what it says and gives up the label that named it.
 function stripBlocks(t) {
     t = stripTables(t)
     t = t.replace(/^[ \t]*```.*$/gm, "")
@@ -25,7 +25,8 @@ function stripBlocks(t) {
     t = t.replace(/^[ \t]*>+[ \t]?/gm, "")
     t = t.replace(/^\[\^[^\]\s&<>"]+\]:[ \t]*/gm, "")
     t = t.replace(/^[ \t]*[-*+] \[[ xX]\][ \t]*/gm, "")
-    return t.replace(/^[ \t]*[-*+][ \t]+/gm, "")
+    t = t.replace(/^[ \t]*[-*+][ \t]+/gm, "")
+    return t.replace(/^[ \t]*\d{1,9}[.)][ \t]+/gm, "")
 }
 
 // What a run of text inside a line is marked with. A reference stands for a
@@ -237,6 +238,20 @@ function parseBullet(line) {
     }
 }
 
+// An ordered item is numbered the way it was written, a stop or a bracket
+// after the number: the list is not renumbered here, since a note may number
+// its items from anything and a marker is no place to disagree with it.
+function parseOrdered(line) {
+    var match = String(line).match(/^([ \t]*)(\d{1,9})([.)])[ \t]+/)
+    if (!match)
+        return null
+    return {
+        "indent": indentOf(match[1]),
+        "marker": match[2] + match[3],
+        "text": String(line).substring(match[0].length)
+    }
+}
+
 // The > of a quote, with the ones a nested quote adds counted as nesting.
 function parseQuote(line) {
     var match = String(line).match(/^[ \t]*(>+)[ \t]?/)
@@ -415,7 +430,7 @@ function tableOf(block) {
 function previewRow(kind, done, html, lineIndex) {
     return {
         "kind": kind, "done": done, "html": html, "lineIndex": lineIndex,
-        "level": 0, "indent": 0, "block": ""
+        "level": 0, "indent": 0, "block": "", "marker": "", "gapBefore": ""
     }
 }
 
@@ -438,12 +453,21 @@ function headingRow(line, level, lineIndex, order) {
     return row
 }
 
-// A bullet is prose with a glyph in front of it, so it draws as any other line
-// of text does and only its indent sets it apart.
+// A list item is not one label with a glyph in front of it: the marker is a
+// column of its own and the text hangs beside it, so a line long enough to
+// wrap lines up under itself. Nothing about the size of that column is decided
+// here - the drawing owns the offset, as it owns a heading's size.
 function bulletRow(bullet, lineIndex, order) {
-    var html = "\u2022 " + lineToHtml(bullet.text, order)
-    var row = previewRow("text", false, html, lineIndex)
+    var row = previewRow("bullet", false, lineToHtml(bullet.text, order), lineIndex)
     row.indent = bullet.indent
+    row.marker = "\u2022"
+    return row
+}
+
+function orderedRow(item, lineIndex, order) {
+    var row = previewRow("ordered", false, lineToHtml(item.text, order), lineIndex)
+    row.indent = item.indent
+    row.marker = item.marker
     return row
 }
 
@@ -459,16 +483,20 @@ function markedRow(line, lineIndex, order) {
     if (quote !== null)
         return quoteRow(quote, lineIndex, order)
 
-    return headingOrBullet(line, lineIndex, order)
+    return headingOrListItem(line, lineIndex, order)
 }
 
-function headingOrBullet(line, lineIndex, order) {
+function headingOrListItem(line, lineIndex, order) {
     var level = headingOf(line)
     if (level > 0)
         return headingRow(line, level, lineIndex, order)
 
     var bullet = parseBullet(line)
-    return bullet !== null ? bulletRow(bullet, lineIndex, order) : null
+    if (bullet !== null)
+        return bulletRow(bullet, lineIndex, order)
+
+    var item = parseOrdered(line)
+    return item !== null ? orderedRow(item, lineIndex, order) : null
 }
 
 function previewLine(line, lineIndex, order) {
@@ -568,6 +596,43 @@ function footnoteRows(book, order) {
     return rows
 }
 
+// A list is one thing rather than a run of lines, so the room it is given
+// opens and closes it while its own items are only nudged apart.
+function listItem(row) {
+    return row.kind === "bullet" || row.kind === "ordered" || row.kind === "task"
+}
+
+// A blank line and the rule over the footnotes are room of their own, so
+// neither they nor what stands under them ask for any.
+function roomOfItsOwn(row) {
+    return row.kind === "blank" || row.kind === "rule"
+}
+
+// The room between two rows as a name rather than a measurement: how much a
+// little is belongs to the drawing, like the size of a heading. A heading is
+// set apart above and, unless a blank line says so, below as well.
+function gapBetween(prev, row) {
+    if (listItem(row))
+        return listItem(prev) ? "small" : "medium"
+    if (row.kind === "heading")
+        return "medium"
+    if (prev.kind === "heading")
+        return "small"
+    return listItem(prev) ? "medium" : ""
+}
+
+function gapBeforeAt(rows, at) {
+    if (at === 0 || roomOfItsOwn(rows[at]) || roomOfItsOwn(rows[at - 1]))
+        return ""
+    return gapBetween(rows[at - 1], rows[at])
+}
+
+function spaceRows(rows) {
+    for (var at = 0; at < rows.length; ++at)
+        rows[at].gapBefore = gapBeforeAt(rows, at)
+    return rows
+}
+
 // The note is drawn whole: every line becomes a row carrying the line it was
 // written on, so a task still flips the right box.
 function previewBlocks(text) {
@@ -578,5 +643,5 @@ function previewBlocks(text) {
     var at = 0
     while (at < lines.length)
         at = pushRow(rows, lines, at, order)
-    return rows.concat(footnoteRows(book, order))
+    return spaceRows(rows).concat(footnoteRows(book, order))
 }

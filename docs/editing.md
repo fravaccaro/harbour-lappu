@@ -98,13 +98,15 @@ The name of the note stands at the top of the page, with a star after it when th
 
 The note page draws the Markdown rather than showing the markers: emphasis and strikethrough as written, bullets as bullets, and a link as a link.
 
-A **heading** is set in its own size as well as in bold, so `#` is larger than `##`, and `###` and below read as bold at the size of the text around them.
+A **heading** is set in its own size as well as in bold, so `#` is larger than `##`, and `###` and below read as bold at the size of the text around them. It is given a little room above and below it, except at the very top of the note, where there is nothing above it to be set apart from.
+
+A **list** is set in from the margin, with its bullet or number in the gutter and the text beside it, so an item that runs onto a second line lines up under the text rather than under the marker. A numbered list is drawn with the numbers it was written with - `1.` or `1)` - and is not counted again here. A list is given room above and below it as a whole, and its items sit close together; a list of tasks is no different, so a checklist reads as one thing rather than as a row of separated lines.
 
 A **quote** - a line opening with `>` - is set in the dimmer text colour with a bar down its left side instead of the `>`. Consecutive quoted lines share one unbroken bar, and a quote written `>>` is indented a step further.
 
 **Code** is left exactly as it was typed. A span between backquotes, `` `like this` ``, is set in a fixed-pitch font, and nothing inside it is read as Markdown, so asterisks in a snippet stay asterisks. A block fenced by ``` lines is drawn on a faint panel in the same font, with its lines unwrapped: where a line of code ends is part of what it says, so a line wider than the screen is reached by dragging the panel sideways rather than by folding it. The panel slides and comes back once as the note opens to say there is more of it, and stops the moment you drag it yourself; a block whose longest line fits does not move.
 
-A **nested** list item or task is indented the way it was written, two spaces to a step.
+A **nested** list item or task is indented the way it was written, two spaces to a step: its marker and the text beside it move in together.
 
 Tapping a link does not hand it straight to the browser. Because a note may have been written anywhere and synced in, the link is shown to you first, with the address in full and the choice to open it, copy it or share it.
 

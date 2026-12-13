@@ -20,7 +20,7 @@ QString titleFromLine(QString line)
         line.remove(0, 1);
 
     static const QRegularExpression marker(
-        QStringLiteral("^\\s*[-*+]\\s+(\\[[ xX]\\]\\s+)?"));
+        QStringLiteral("^\\s*(?:[-*+]\\s+(?:\\[[ xX]\\]\\s+)?|\\d{1,9}[.)]\\s+)"));
     line.remove(marker);
     return line.trimmed();
 }
