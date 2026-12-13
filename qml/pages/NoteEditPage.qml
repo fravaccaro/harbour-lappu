@@ -10,6 +10,12 @@ Dialog {
     property string content
     property string category
     property bool favorite: false
+    // The version of the note this text was written from, taken as the editor
+    // opens. A refresh can replace the note while the dialog is held, and the
+    // save has to be offered against this version rather than the one that has
+    // arrived since: otherwise older text would carry the newer version's tag
+    // and write over a change nobody here has read. Empty for a new note.
+    property string version
     property string inheritCategory
     // The tags of the note, as paths. They are not part of the note and are
     // not saved with it: the server keeps them beside the note folder.
@@ -30,7 +36,8 @@ Dialog {
     // The note is saved first, since a note the server has never seen is
     // given the id its tags are kept under here.
     function save() {
-        var id = app.notes.saveNote(page.noteId, titleField.text, bodyField.text, page.category, page.favorite);
+        var id = app.notes.saveNote(page.noteId, titleField.text, bodyField.text,
+                                    page.category, page.favorite, page.version);
         if (Lappu.tagsAvailable)
             app.notes.saveTags(id, tagEditor.tags);
 

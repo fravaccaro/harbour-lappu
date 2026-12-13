@@ -402,8 +402,11 @@ QtObject {
     // an edit that was not meant to rename the note does not. The id the note
     // was saved under is answered with, which for a new note is the one it
     // borrows until the server names it.
-    function saveNote(noteId, title, content, category, favorite) {
-        return Lappu.saveNote(noteId, title, content, category, favorite);
+    // base is the version the text was written from. Only an editor that was
+    // left open has one to give: every other writer here works from the row as
+    // it stands, which is the version the cache holds.
+    function saveNote(noteId, title, content, category, favorite, base) {
+        return Lappu.saveNote(noteId, title, content, category, favorite, base || "");
     }
 
     // The tags of a note are not part of it: they live in the tag database of

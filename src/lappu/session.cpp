@@ -1482,8 +1482,13 @@ void Session::store(const LocalNote &note)
     pushDirty();
 }
 
+QString Session::versionOfNote(int noteId) const
+{
+    return m_cache.note(noteId).etag;
+}
+
 int Session::saveNote(int noteId, const QString &title, const QString &content,
-                      const QString &category, bool favorite)
+                      const QString &category, bool favorite, const QString &base)
 {
     // Only an id of 0 asks for a new note. A note still waiting to be sent
     // carries a negative id, and editing it has to find that row rather than
@@ -1500,6 +1505,18 @@ int Session::saveNote(int noteId, const QString &title, const QString &content,
     note.category = category;
     note.favorite = favorite;
     note.modified = QDateTime::currentDateTimeUtc().toTime_t();
+    // The text was written from the version the editor opened, not from
+    // whatever a pull has put in the cache since: the write is offered against
+    // the one it was made from, so a note that moved while the dialog was open
+    // is refused with the server's own version rather than written over. The
+    // row is left carrying that version until the answer arrives, and a pull
+    // before then leaves a dirty row alone. A row that has gone altogether
+    // starts again as a note the server has never seen, and a version is
+    // nothing for one of those to be offered against.
+    const bool sameNoteStill = noteId > 0 && note.id == noteId;
+    if (sameNoteStill && !base.isEmpty() && base != note.etag)
+        note.etag = base;
+
     store(note);
     return note.id;
 }

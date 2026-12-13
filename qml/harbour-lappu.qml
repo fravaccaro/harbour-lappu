@@ -176,6 +176,11 @@ ApplicationWindow {
             "content": note.content,
             "category": note.category,
             "favorite": note.favorite,
+            // The version this text was read at, taken now that the editor
+            // opens rather than when it saves: a refresh may replace the note
+            // while the dialog is held, and the write has to be offered
+            // against the version it was made from.
+            "version": Lappu.versionOfNote(note.noteId),
             "tags": Lappu.tagsOfNote(note.noteId)
         });
     }

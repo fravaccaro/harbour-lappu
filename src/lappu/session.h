@@ -114,11 +114,24 @@ public:
     // note's name and is kept apart from the content: it is saved as it is
     // given, so a note is never renamed by what is written in it. An empty
     // title alone falls back to the first line.
+    // base is the version the text was written from, as versionOfNote()
+    // answered when the editor was opened. A pull may put a newer note in the
+    // cache while an editor still holds the older text, and writing that
+    // newer version's tag would let the edit land over a change nobody here
+    // has read; offering it against the opening one earns the refusal
+    // instead, and the refusal is the conflict question. Empty means the
+    // version the cache holds now, which is right for an edit made from the
+    // row as it stands rather than from a dialog left open.
     // Answers with the id the note was saved under, which for a new note is
     // the temporary one it borrows until the server names it, so the caller
     // can go on to say something else about the note it has just written.
     Q_INVOKABLE int saveNote(int noteId, const QString &title, const QString &content,
-                             const QString &category, bool favorite);
+                             const QString &category, bool favorite,
+                             const QString &base);
+    // The version of a note the server last gave this device, which is what a
+    // write to it is offered against. Empty for a note the server has never
+    // seen and for one the cache does not hold at all.
+    Q_INVOKABLE QString versionOfNote(int noteId) const;
     // The body a share makes, as plain text and as a link. Neither writes
     // anything: the note is the editor's to save, as one typed by hand is.
     // An empty answer means the share held nothing worth writing down.

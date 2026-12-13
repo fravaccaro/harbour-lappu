@@ -73,6 +73,8 @@ A note can be deleted elsewhere - on the web page, or on another device - while 
 
 An edit sent to the server carries the **version of the note it was made from**, and the server refuses it if that is not the version it holds - which is exactly the case where someone else, or another device, changed the same note in the meantime. Nothing is lost by the refusal: the note stops being offered, the refresh carries on with everything else, and the notes page grows a row at the top counting the notes that are waiting to be settled. The row takes its place without moving the page under you: the title stays in view when you are at the top, and a list you are reading further down stays where it was.
 
+A note you have open in the editor is no different: the version is the one it had when you opened it, so a refresh that brings a newer note while the dialog is up does not lend your older text the newer version. Accepting the dialog then asks the same question as any other refusal, with both texts to choose from, rather than writing over what the server has since been given.
+
 Tapping that row opens the two versions, the phone's above the server's, with three answers in the pulley menu:
 
 * **Keep my version** - the edit is sent again, this time over the version the server just showed, so it lands rather than being refused a second time
