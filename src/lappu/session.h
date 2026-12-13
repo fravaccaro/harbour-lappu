@@ -341,6 +341,15 @@ private:
     // could only note down at the time.
     void flushOwed();
     void pushNext();
+    // Holds the run while the server's listing is read, for a create that was
+    // offered and never answered: only the listing says whether it was made.
+    void reconcile();
+    // Settles every draft whose create is in doubt against that listing, and
+    // lets go of the marks of those it does not carry.
+    void reconcileDoubtful(const QVector<LocalNote> &notes);
+    LocalNote createdNoteOf(const LocalNote &draft, const QVector<LocalNote> &notes,
+                            int *copies) const;
+    void adoptCreated(const LocalNote &draft, const LocalNote &created);
     LocalNote takeNextOwed();
     void queueDrained();
     void fetchNotes();
@@ -375,6 +384,9 @@ private:
     bool m_busy;
     // Whether a pull follows once the queue has drained.
     bool m_pullAfter;
+    // A listing being read in the middle of a run, for a note whose create is
+    // in doubt. The queue is taken again when the answer arrives.
+    bool m_reconciling;
     // A flush the user did not ask for keeps quiet about a server that cannot
     // be reached; the note simply stays owed.
     bool m_announce;

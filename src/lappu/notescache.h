@@ -46,6 +46,11 @@ public:
     // The same swap for a row that is still owed: the server named the note,
     // and what was going to be sent goes out against the id it has now.
     bool moveOwed(qint64 oldId, const LocalNote &note);
+    // Says what a create was offered with, before it is offered: a create
+    // whose answer never comes back is one the server may have made, and this
+    // is what the listing is read for. Empty lets the note be sent as one the
+    // server has never seen.
+    bool setCreateMark(qint64 id, const QString &mark);
     bool remove(qint64 id);
     void clear();
 

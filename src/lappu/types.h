@@ -117,6 +117,12 @@ struct LocalNote
     bool deleted;
     // Seconds since the epoch, as the Notes API reports the last change.
     qint64 modified;
+    // The mark of a create that was offered and whose answer never came back:
+    // a fingerprint of what was sent, so the server's own listing can say
+    // whether the note was made after all. Empty for every note whose create
+    // is not in doubt, which is every note that has never been sent and every
+    // note the server has answered for.
+    QString createMark;
 
     LocalNote()
         : id(0)

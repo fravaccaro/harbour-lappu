@@ -41,6 +41,8 @@ Doing it in that order is half of what keeps a note edited on the phone from bei
 
 A change made with the server out of reach stays marked as owed. It survives closing the app and is offered again by the next refresh, so nothing has to be retyped.
 
+A note created while the answer could not get home is handled the same way, with one extra step: the next refresh asks the server what it holds before offering the note again. If the note was made after all, the copy on the server becomes the note and nothing is created twice; if it was not, the note goes out then. The copies a network can make of one create are named in a message, and the extras can be deleted.
+
 A note created offline is listed and can be opened and edited like any other; it is only waiting for the server to give it an id. Lappu does not announce a server it could not reach unless you asked for the refresh yourself, so working offline is quiet rather than a stream of complaints.
 
 A network that accepts the connection but never answers - a café or hotel Wi-Fi waiting for you to agree to its terms is the usual culprit - is given about half a minute of silence before the refresh is abandoned and said to have failed. A slow answer is not cut off: the wait only runs out while nothing at all is arriving.

@@ -17,7 +17,7 @@ QString databasePath()
 QString columns()
 {
     return QStringLiteral("id, etag, title, content, category, favorite,"
-                          " readonly, dirty, deleted, modified");
+                          " readonly, dirty, deleted, modified, create_mark");
 }
 
 QString createSql()
@@ -32,7 +32,8 @@ QString createSql()
                           "readonly INTEGER DEFAULT 0,"
                           "dirty INTEGER DEFAULT 0,"
                           "deleted INTEGER DEFAULT 0,"
-                          "modified INTEGER DEFAULT 0)");
+                          "modified INTEGER DEFAULT 0,"
+                          "create_mark TEXT)");
 }
 
 // An edit of ours still owed to the server outranks what it sent - unless the
@@ -146,11 +147,19 @@ bool NotesCache::migrate()
 
     // A table left by a build from before the queue has no room for it. The
     // next pull fills the cache again, so it can simply start over.
-    if (query.exec(QStringLiteral("SELECT dirty FROM notes LIMIT 1")))
+    if (!query.exec(QStringLiteral("SELECT dirty FROM notes LIMIT 1"))) {
+        query.exec(QStringLiteral("DROP TABLE notes"));
+        if (!query.exec(createSql()))
+            return false;
+    }
+
+    // The mark of a create in doubt came later, under a table that is already
+    // holding notes, so it is added to it rather than the table being made
+    // again: an edit waiting to be sent is worth more than a cache read over.
+    if (query.exec(QStringLiteral("SELECT create_mark FROM notes LIMIT 1")))
         return true;
 
-    query.exec(QStringLiteral("DROP TABLE notes"));
-    return query.exec(createSql());
+    return query.exec(QStringLiteral("ALTER TABLE notes ADD COLUMN create_mark TEXT"));
 }
 
 bool NotesCache::createTagTables()
@@ -212,6 +221,7 @@ LocalNote NotesCache::readNote(const QSqlQuery &query) const
     note.dirty = query.value(7).toBool();
     note.deleted = query.value(8).toBool();
     note.modified = query.value(9).toLongLong();
+    note.createMark = query.value(10).toString();
     return note;
 }
 
@@ -223,7 +233,7 @@ bool NotesCache::write(const LocalNote &note)
 {
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("INSERT OR REPLACE INTO notes (") + columns()
-                  + QStringLiteral(") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+                  + QStringLiteral(") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     query.addBindValue(note.id);
     query.addBindValue(note.etag);
     query.addBindValue(note.title);
@@ -234,6 +244,7 @@ bool NotesCache::write(const LocalNote &note)
     query.addBindValue(note.dirty);
     query.addBindValue(note.deleted);
     query.addBindValue(note.modified);
+    query.addBindValue(note.createMark);
     return query.exec();
 }
 
@@ -296,11 +307,25 @@ bool NotesCache::setEtag(qint64 id, const QString &etag)
     return query.exec();
 }
 
+bool NotesCache::setCreateMark(qint64 id, const QString &mark)
+{
+    if (!isOpen())
+        return false;
+
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral("UPDATE notes SET create_mark = ? WHERE id = ?"));
+    query.addBindValue(mark);
+    query.addBindValue(id);
+    return query.exec();
+}
+
 bool NotesCache::markClean(qint64 oldId, const LocalNote &note)
 {
     LocalNote settled = note;
     settled.dirty = false;
     settled.deleted = false;
+    // The server has answered for the note, so there is nothing left in doubt.
+    settled.createMark.clear();
     return replace(oldId, settled);
 }
 
@@ -311,6 +336,8 @@ bool NotesCache::moveOwed(qint64 oldId, const LocalNote &note)
 {
     LocalNote owed = note;
     owed.dirty = true;
+    // The id says the server made the note, which is what the mark was for.
+    owed.createMark.clear();
     return replace(oldId, owed);
 }
 

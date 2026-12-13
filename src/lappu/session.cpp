@@ -1,5 +1,6 @@
 #include "session.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QMap>
 #include <QRegularExpression>
@@ -58,6 +59,25 @@ QString chosenTitle(const QString &title, const QString &content)
 bool isLocalOnly(const LocalNote &note)
 {
     return note.id <= 0;
+}
+
+// What a create was offered with, fingerprinted: the fields the server takes
+// as they are given, and the stamp it adopts from the request. The title is
+// left out, being a file name the server is free to rewrite - a name it
+// already holds gains a number, and one carrying a slash is no name at all -
+// so a note whose name came back changed is still known to be the same one.
+// The listing sends these back on the note it made, which is the only way to
+// tell a create whose answer never came home from one that never arrived: the
+// API offers no key to look such a note up by, and nothing makes a repeated
+// create harmless.
+QString markOf(const LocalNote &note)
+{
+    const QString said = note.content + QLatin1Char('\n') + note.category
+            + QLatin1Char('\n') + (note.favorite ? QLatin1Char('1') : QLatin1Char('0'))
+            + QLatin1Char('\n') + QString::number(note.modified);
+
+    return QString::fromLatin1(QCryptographicHash::hash(said.toUtf8(),
+                                                        QCryptographicHash::Sha1).toHex());
 }
 
 // The edit made here as a note of its own, for when the server's version is
@@ -183,6 +203,7 @@ Session::Session(Config *config, NotesModel *notes, QObject *parent)
     , m_notes(notes)
     , m_busy(false)
     , m_pullAfter(false)
+    , m_reconciling(false)
     , m_announce(false)
     , m_owedWhileBusy(false)
     , m_pushed(0)
@@ -563,6 +584,7 @@ void Session::logout()
     cancelLogin();
     m_syncTimer.stop();
     m_syncedOnStart = false;
+    m_reconciling = false;
     m_config->clearCredentials();
     m_config->setCoverNoteId(0);
     m_cache.clear();
@@ -690,12 +712,140 @@ void Session::pushNext()
         return;
     }
 
-    if (note.deleted)
-        m_api.deleteNote(note.id);
-    else if (isLocalOnly(note))
-        m_api.createNote(note);
-    else
+    if (note.deleted) {
+        if (!isLocalOnly(note)) {
+            m_api.deleteNote(note.id);
+            return;
+        }
+
+        // A delete of a note the server may have made all the same: there is
+        // an id to delete only once the listing has said which note it is.
+        if (!note.createMark.isEmpty()) {
+            m_pending.prepend(note);
+            reconcile();
+            return;
+        }
+
+        // A note the server never had has nothing to delete there.
+        m_cache.remove(note.id);
+        pushNext();
+        return;
+    }
+
+    if (!isLocalOnly(note)) {
         m_api.updateNote(note);
+        return;
+    }
+
+    // A create that was offered once and whose answer never came back may
+    // already have been made. The server's own listing is the only thing that
+    // says so, and it is read before the note is offered a second time: the
+    // API takes no key that would make the same create harmless to repeat.
+    if (!note.createMark.isEmpty()) {
+        m_pending.prepend(note);
+        reconcile();
+        return;
+    }
+
+    // The row says what is about to be offered before it goes, so an answer
+    // lost on the way home - or an app closed while it travelled - is not
+    // taken for a create that never happened.
+    if (!m_cache.setCreateMark(note.id, markOf(note)))
+        reportUnwritable();
+
+    m_api.createNote(note);
+}
+
+// The run is held while the server says what it holds. The queue is taken
+// again from the cache when the answer arrives, since a note the listing
+// settles is no longer owed and one it does not is sent after all.
+void Session::reconcile()
+{
+    m_reconciling = true;
+    fetchNotes();
+}
+
+// A create whose answer never came home, told apart by the listing: a note
+// carrying the mark it was offered with is a note the server made of it, and
+// is adopted instead of being made again. A draft the listing does not carry
+// was never created, so its mark goes and the next run sends it - this time
+// as a note whose fate the server is known not to have settled behind our
+// back.
+void Session::reconcileDoubtful(const QVector<LocalNote> &notes)
+{
+    const QVector<LocalNote> owed = m_cache.dirtyNotes();
+    for (int i = 0; i < owed.size(); ++i) {
+        const LocalNote draft = owed.at(i);
+        if (draft.createMark.isEmpty() || !isLocalOnly(draft))
+            continue;
+
+        int copies = 0;
+        const LocalNote created = createdNoteOf(draft, notes, &copies);
+        if (created.id == 0) {
+            // Deleted here while the create was in doubt, and never made:
+            // there is nothing left on either side to keep.
+            if (draft.deleted)
+                m_cache.remove(draft.id);
+            else
+                m_cache.setCreateMark(draft.id, QString());
+            continue;
+        }
+
+        adoptCreated(draft, created);
+        // A create repeated by the transport, which resends a request whose
+        // answer it never saw, leaves the copies it made behind. Nothing here
+        // can tell one of them from a note the user made of their own, so
+        // they are left where they are and said, rather than deleted on a
+        // guess.
+        if (copies > 1) {
+            emit notice(tr("%1 was created on the server more than once. "
+                           "The extra copies can be deleted.").arg(created.title));
+        }
+    }
+}
+
+// The note the server made of the draft: the oldest of the copies it holds of
+// what was offered, at the moment it was stamped. Copies are told apart by
+// nothing here, so the first is taken as the note and the rest are left to
+// the user.
+LocalNote Session::createdNoteOf(const LocalNote &draft, const QVector<LocalNote> &notes,
+                                 int *copies) const
+{
+    LocalNote found;
+    *copies = 0;
+    for (int i = 0; i < notes.size(); ++i) {
+        if (markOf(notes.at(i)) != draft.createMark)
+            continue;
+
+        ++(*copies);
+        if (found.id == 0 || notes.at(i).id < found.id)
+            found = notes.at(i);
+    }
+
+    return found;
+}
+
+// The note the server made of the draft, taken as the note itself: settled
+// where the row still says what was sent, and left owed where the user has
+// written to it since, so the newer text goes out as an edit rather than as a
+// second note. A draft deleted here while its fate was unknown is marked
+// deleted under the id it was given, which is the note the next delete names.
+void Session::adoptCreated(const LocalNote &draft, const LocalNote &created)
+{
+    const LocalNote row = m_cache.note(draft.id);
+    if (row.id == 0)
+        return;
+
+    if (!row.deleted && sameNote(row, created)) {
+        m_cache.markClean(row.id, created);
+        return;
+    }
+
+    LocalNote owed = row;
+    owed.id = created.id;
+    owed.etag = created.etag;
+    if (!m_cache.moveOwed(row.id, owed))
+        reportUnwritable();
 }
 
 // A note waiting for the user to say which version to keep is passed over:
@@ -734,14 +884,36 @@ void Session::fetchNotes()
 
 void Session::onNotesReady(const QVector<LocalNote> &notes)
 {
-    setBusy(false);
     // A pull the device could not write is left for the next one rather than
     // said here: it is the server's own listing, the cache it rolled back to
     // is what was there before, and a device with no room would make a
     // message of every refresh. What the user's own writes meet is said at
-    // the edit, where it explains itself.
-    m_cache.applyRemote(notes);
+    // the edit, where it explains itself. What the listing *did* carry is
+    // what says whether a create whose answer was lost was made after all,
+    // which is only worth reading where the writing is known to have landed.
+    const bool took = m_cache.applyRemote(notes);
+    if (took)
+        reconcileDoubtful(notes);
+
     reloadModels();
+
+    // A listing read for a note in doubt answers only that: the run it
+    // interrupted is still going out, and the queue is taken again since what
+    // the listing settled is no longer owed. A listing the device would not
+    // take settles nothing, so the run ends rather than asking for it again.
+    if (m_reconciling) {
+        m_reconciling = false;
+        if (!took) {
+            setBusy(false);
+            return;
+        }
+
+        m_pending = m_cache.dirtyNotes();
+        pushNext();
+        return;
+    }
+
+    setBusy(false);
     // The wait counts from the last sync rather than from when it was asked for.
     if (m_syncTimer.isActive())
         m_syncTimer.start();
@@ -1509,6 +1681,7 @@ void Session::onApiFailed(const QString &error)
 {
     const bool asked = m_announce;
     m_pending.clear();
+    m_reconciling = false;
     m_pullAfter = false;
     m_announce = false;
     setBusy(false);
@@ -1528,6 +1701,7 @@ void Session::onUnauthorized(const QString &error)
     m_syncTimer.stop();
     m_syncedOnStart = false;
     m_pending.clear();
+    m_reconciling = false;
     m_pullAfter = false;
     m_announce = false;
     setBusy(false);
@@ -1629,12 +1803,16 @@ void Session::deleteNote(int noteId)
     if (note.id == 0)
         return;
 
-    // A note the server never saw can go at once; the rest must be deleted
-    // there too, so it is only marked here. A device that will not take the
-    // mark leaves the note where it is rather than having it come back from
-    // the next pull without a word.
-    const bool gone = isLocalOnly(note) ? m_cache.remove(note.id)
-                                        : m_cache.markDeleted(note.id);
+    // A note the server never saw can go at once - unless a create of it was
+    // offered and never answered: the server may be holding it, and a copy
+    // nobody here knows about would come back with the next pull. Such a row
+    // waits, marked deleted, for the listing to say which note there is to
+    // delete. A device that will not take the mark leaves the note where it
+    // is rather than having it come back without a word.
+    const bool mayBeThere = !note.createMark.isEmpty();
+    const bool gone = isLocalOnly(note) && !mayBeThere
+            ? m_cache.remove(note.id)
+            : m_cache.markDeleted(note.id);
     if (!gone) {
         reportUnwritable();
         return;
