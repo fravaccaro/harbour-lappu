@@ -101,6 +101,7 @@ DISTFILES += \
     qml/pages/NoteVersionPage.qml \
     qml/pages/NoteVersionsPage.qml \
     qml/pages/SettingsPage.qml \
+    qml/pages/SignOutPage.qml \
     qml/pages/StartPage.qml \
     qml/pages/TranslationsPage.qml \
     qml/pages/TrashPage.qml \

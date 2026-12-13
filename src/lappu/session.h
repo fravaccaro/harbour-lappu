@@ -64,6 +64,10 @@ class Session : public QObject
     // Whether the versions of a note are being read, for the page that
     // lists them. The notes keep busy to themselves.
     Q_PROPERTY(bool versionsBusy READ versionsBusy NOTIFY versionsBusyChanged)
+    // How many notes here still owe the server a change or a delete. It is
+    // what the page before signing out counts, since leaving empties the
+    // copy of the notes the phone holds.
+    Q_PROPERTY(int owedCount READ owedCount NOTIFY notesChanged)
 
 public:
     explicit Session(Config *config, NotesModel *notes, QObject *parent = nullptr);
@@ -95,6 +99,9 @@ public:
     void setViewMode(const QString &mode);
     int conflictCount() const { return m_conflicts.size(); }
     int lockedCount() const { return m_locked.size(); }
+    // How many notes here still owe the server a change or a delete. Read
+    // before an account is left, which empties them all.
+    int owedCount() const;
     bool qownNotes() const { return m_qownNotes; }
     bool tagsAvailable() const { return m_tagsAvailable; }
     bool trashAvailable() const { return m_trashAvailable; }

@@ -579,8 +579,19 @@ void Session::cancelLogin()
     }
 }
 
+// How much there is to lose by leaving: every note the server has not been
+// told about, a change and a delete alike. Asked by the page that offers the
+// way out of an account, since the account and its notes go together.
+int Session::owedCount() const
+{
+    return m_cache.dirtyCount();
+}
+
 void Session::logout()
 {
+    // Everything the phone is holding goes with the account, including the
+    // changes and the questions the server has never seen: the page before
+    // this one is where that is said, and `owedCount` is what it counts.
     cancelLogin();
     m_syncTimer.stop();
     m_syncedOnStart = false;

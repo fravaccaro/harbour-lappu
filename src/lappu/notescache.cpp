@@ -184,6 +184,20 @@ QVector<LocalNote> NotesCache::dirtyNotes() const
     return select(QStringLiteral("dirty = 1 ORDER BY modified ASC"));
 }
 
+int NotesCache::dirtyCount() const
+{
+    if (!isOpen())
+        return 0;
+
+    QSqlQuery query(m_db);
+    if (!query.exec(QStringLiteral("SELECT COUNT(*) FROM notes WHERE dirty = 1"))
+            || !query.next()) {
+        return 0;
+    }
+
+    return query.value(0).toInt();
+}
+
 LocalNote NotesCache::note(qint64 id) const
 {
     const QVector<LocalNote> found =

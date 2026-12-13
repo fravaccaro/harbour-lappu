@@ -29,6 +29,10 @@ public:
     LocalNote note(qint64 id) const;
     // The edits waiting for the server, in the order they were made.
     QVector<LocalNote> dirtyNotes() const;
+    // How many of them there are: a change or a delete the server has not
+    // been told about. Counted in the database rather than by reading every
+    // row, since the pages ask it of a session that may hold a thousand.
+    int dirtyCount() const;
 
     // Writes an edit made here and marks it as owed to the server.
     bool upsertLocal(const LocalNote &note);

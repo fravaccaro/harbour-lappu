@@ -112,6 +112,12 @@ Two paths lead into the push, and they differ in how loudly they fail:
 
 The startup refresh is behind `syncIfStartupWanted()` and its `m_syncedOnStart` latch, because `applyCredentials()` runs again whenever credentials are re-applied and would otherwise pull more than once. A fresh sign-in is the exception: `onLoggedIn()` sets the latch and syncs regardless of the setting, since a new account has nothing to show until it does.
 
+## Leaving an account
+
+`Session::logout()` is the one act that throws work away. It empties the cache, and with it the `dirty` rows, `m_conflicts`, `m_locked`, the tags, the folders, the trash and the versions - none of which belongs to anything once the account is gone. There is no other way out of an account, and no way to undo it, so what is at stake is counted before it happens: `owedCount` is the rows the server has not been told about, a change and a delete alike, counted in the database by `NotesCache::dirtyCount()` rather than by reading every row, and notified on `notesChanged` because that is when the rows move.
+
+`SettingsPage` reads it. A session with nothing waiting signs out through the remorse it always had; one with anything waiting opens `SignOutPage` instead, which says how many notes are waiting and how many of them changed on the server as well, and offers the two answers in its pulley. **Sync and sign out** runs `sync()` of the app's own - after any run already going out has finished, since that one did not carry what is waiting - and leaves only once `owedCount` and `conflictCount` are both zero, so a refusal, an unanswered server or an unsettled pair keeps the notes where they are and says so through a toast. **Sign out anyway** calls `logout()` directly: the page *is* the confirmation, and a remorse after it would be a second question about the same answer. Navigating back cancels, as it does everywhere.
+
 ## What the server carries
 
 A server with the QOwnNotes app installed can do more than one without it, and the features that need it are shown only where they would work. `Lappu.qownNotes` is the one boolean that says so, false until a probe says otherwise.
