@@ -121,9 +121,9 @@ Dialog {
                         icon.source: page.favorite ? "image://theme/icon-m-favorite-selected" : "image://theme/icon-m-favorite"
                         // Disabled would dim the icon at once, ahead of the fade.
                         onClicked: {
-                            if (!page.writing) {
+                            if (!page.writing)
                                 page.favorite = !page.favorite;
-                            }
+
                         }
                     }
 

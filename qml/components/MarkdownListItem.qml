@@ -43,19 +43,19 @@ Item {
     property bool done
     property bool readOnly
     property int indent
-
-    signal taskClicked()
-    signal linkActivated(string link)
-
     // A task is a tap target and carries a little room above and below its
     // text; a plain item is exactly as tall as the line it draws, and the room
     // between items is the note's own.
     readonly property real verticalPadding: root.task ? Theme.paddingSmall : 0
 
+    signal taskClicked()
+    signal linkActivated(string link)
+
     // A task is ticked rather than read, so a link in one goes nowhere.
     function follow(link) {
         if (!root.task)
             root.linkActivated(link);
+
     }
 
     width: parent ? parent.width : Screen.width
@@ -88,8 +88,7 @@ Item {
         y: root.verticalPadding
         width: ruler.width
         horizontalAlignment: Text.AlignRight
-        color: row.highlighted ? Theme.highlightColor
-                               : (root.done ? Theme.secondaryColor : Theme.primaryColor)
+        color: row.highlighted ? Theme.highlightColor : (root.done ? Theme.secondaryColor : Theme.primaryColor)
         text: root.task ? (root.done ? "\u2611" : "\u2610") : root.marker
     }
 
@@ -101,8 +100,7 @@ Item {
         width: root.width - x - Theme.horizontalPageMargin
         wrapMode: Text.WordWrap
         textFormat: Text.RichText
-        color: row.highlighted ? Theme.highlightColor
-                               : (root.task && root.done ? Theme.secondaryColor : Theme.primaryColor)
+        color: row.highlighted ? Theme.highlightColor : (root.task && root.done ? Theme.secondaryColor : Theme.primaryColor)
         linkColor: Theme.highlightColor
         text: root.html
         onLinkActivated: root.follow(link)

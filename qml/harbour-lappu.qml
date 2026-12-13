@@ -6,6 +6,8 @@ import "notes"
 import "pages"
 
 ApplicationWindow {
+    // The tags are not part of the note, so they are read beside it.
+
     id: app
 
     property alias notes: store
@@ -168,8 +170,6 @@ ApplicationWindow {
     }
 
     function pushEditor(note) {
-        // The tags are not part of the note, so they are read beside it.
-
         pageStack.push(Qt.resolvedUrl("pages/NoteEditPage.qml"), {
             "noteId": note.noteId,
             "title": note.title,
