@@ -86,17 +86,6 @@ Page {
 
         PullDownMenu {
             MenuItem {
-                text: qsTr("Delete")
-                onClicked: page.remove()
-            }
-
-            MenuItem {
-                visible: page.dirty
-                text: qsTr("Discard waiting change")
-                onClicked: page.discard()
-            }
-
-            MenuItem {
                 text: page.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
                 onClicked: {
                     app.notes.toggleFavorite(page.noteId);
@@ -107,16 +96,6 @@ Page {
             MenuItem {
                 text: app.notes.pinnedNoteId === page.noteId ? qsTr("Unpin from cover") : qsTr("Pin to cover")
                 onClicked: app.togglePin(page.noteId)
-            }
-
-            // A note the server has never seen has no history to read, and a
-            // server keeping none is not asked for one.
-            MenuItem {
-                visible: Lappu.versionsAvailable && page.noteId > 0
-                text: qsTr("Previous versions")
-                onClicked: pageStack.push(Qt.resolvedUrl("NoteVersionsPage.qml"), {
-                    "noteId": page.noteId
-                })
             }
 
             MenuItem {
@@ -132,6 +111,37 @@ Page {
                 visible: page.content !== "" || page.selectMode
                 text: page.selectMode ? qsTr("Show formatting") : qsTr("Select text")
                 onClicked: page.selectMode = !page.selectMode
+            }
+
+        }
+
+        // The actions that change what the note is, rather than how it is
+        // read, stand at the foot of the page. The destructive one is the
+        // farthest from the thumb; the history, the one reached for most, is
+        // nearest it.
+        PushUpMenu {
+
+
+            // A note the server has never seen has no history to read, and a
+            // server keeping none is not asked for one.
+            MenuItem {
+                visible: Lappu.versionsAvailable && page.noteId > 0
+                text: qsTr("Previous versions")
+                onClicked: pageStack.push(Qt.resolvedUrl("NoteVersionsPage.qml"), {
+                    "noteId": page.noteId
+                })
+            }
+
+
+            MenuItem {
+                visible: page.dirty
+                text: qsTr("Discard waiting change")
+                onClicked: page.discard()
+            }
+            
+            MenuItem {
+                text: qsTr("Delete")
+                onClicked: page.remove()
             }
 
         }

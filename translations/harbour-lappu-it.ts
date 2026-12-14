@@ -455,12 +455,12 @@
         <translation>Versioni precedenti</translation>
     </message>
     <message>
-        <source>Select text</source>
-        <translation>Seleziona testo</translation>
-    </message>
-    <message>
         <source>Show formatting</source>
         <translation>Mostra formattazione</translation>
+    </message>
+    <message>
+        <source>Select text</source>
+        <translation>Seleziona testo</translation>
     </message>
 </context>
 <context>
@@ -943,7 +943,7 @@
     </message>
     <message>
         <source>Couldn&apos;t delete the notes from this device.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile eliminare le note da questo dispositivo.</translation>
     </message>
 </context>
 <context>

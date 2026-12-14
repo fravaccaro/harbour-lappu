@@ -122,7 +122,7 @@ A tick is a change like any other and goes to the server straight away. If the s
 
 ## Previous versions
 
-Where the server keeps a history of the notes - the QOwnNotes app with Nextcloud's own Versions app under it - the note's pulley menu carries **Previous versions**. It lists the earlier versions Nextcloud is holding of that note, newest first, each named by how long ago the server took it with the date under it and the opening of what it said. The note as it stands now is not among them: it is the note you just came from.
+Where the server keeps a history of the notes - the QOwnNotes app with Nextcloud's own Versions app under it - the note's push-up menu carries **Previous versions**. It lists the earlier versions Nextcloud is holding of that note, newest first, each named by how long ago the server took it with the date under it and the opening of what it said. The note as it stands now is not among them: it is the note you just came from.
 
 Tapping one opens it as a note rather than as a list of changes - the Markdown drawn the way the note page draws it, so you read the note as it stood then. Its tasks are not tappable and its links are offered rather than followed, as a link anywhere else is.
 
@@ -144,6 +144,6 @@ The **star** at the end of the Title field marks the note a favourite, the same 
 
 ## Deleting
 
-**Delete** is offered in the menu of a note and on the note itself. It asks for a moment first, so a mistaken tap can be called back before the note goes. Deleting the note that is pinned to the cover gives the cover back to the notes list.
+**Delete** is offered in the menu of a note and in the note's push-up menu. It asks for a moment first, so a mistaken tap can be called back before the note goes. Deleting the note that is pinned to the cover gives the cover back to the notes list.
 
 **Discard waiting change** stands beside it while a note is carrying a change the server has not taken yet, and gives the note back the version the server holds. The note itself says when it is carrying one. See [Sync, files and permissions](files).
