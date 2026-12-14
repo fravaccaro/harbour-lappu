@@ -112,8 +112,6 @@ Page {
         // farthest from the thumb; the history, the one reached for most, is
         // nearest it.
         PushUpMenu {
-
-
             // A note the server has never seen has no history to read, and a
             // server keeping none is not asked for one.
             MenuItem {
@@ -124,13 +122,12 @@ Page {
                 })
             }
 
-
             MenuItem {
                 visible: page.dirty
                 text: qsTr("Discard waiting change")
                 onClicked: page.discard()
             }
-            
+
             MenuItem {
                 text: qsTr("Delete")
                 onClicked: page.remove()
@@ -160,21 +157,20 @@ Page {
 
                     width: Theme.iconSizeSmall
                     height: Theme.iconSizeSmall
-                    icon.source: page.favorite
-                                 ? "image://theme/icon-m-favorite-selected"
-                                 : "image://theme/icon-m-favorite"
+                    icon.source: page.favorite ? "image://theme/icon-m-favorite-selected" : "image://theme/icon-m-favorite"
+                    onClicked: {
+                        app.notes.toggleFavorite(page.noteId);
+                        page.load();
+                    }
+                    Accessible.name: page.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                    Accessible.role: Accessible.Button
+
                     anchors {
                         right: parent.right
                         rightMargin: Theme.horizontalPageMargin
                         verticalCenter: noteHeader._titleItem.verticalCenter
                     }
-                    onClicked: {
-                        app.notes.toggleFavorite(page.noteId);
-                        page.load();
-                    }
 
-                    Accessible.name: page.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                    Accessible.role: Accessible.Button
                 }
 
             }
@@ -246,17 +242,15 @@ Page {
                 color: Theme.primaryColor
                 font.pixelSize: Theme.fontSizeMedium
                 text: Format.plainText(page.content)
-
                 // A read-only Silica field does not take focus on a tap, and
                 // its selection gesture starts only once the editor has focus.
                 // Taking it as the field is shown is what lets the first long
                 // press select rather than being spent asking for focus.
                 onVisibleChanged: {
-                    if (visible) {
+                    if (visible)
                         forceActiveFocus();
-                    } else {
+                    else
                         deselect();
-                    }
                 }
             }
 
