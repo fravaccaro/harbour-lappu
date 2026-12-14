@@ -931,7 +931,7 @@
     </message>
     <message>
         <source>Couldn&apos;t save changes on this device. Storage may be full.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile salvare le modifiche sul dispositivo. Lo spazio di archiviazione potrebbe essere esaurito.</translation>
     </message>
 </context>
 <context>
