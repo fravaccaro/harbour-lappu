@@ -2,7 +2,7 @@
     \qmltype IconField
     \brief Frames content the way a Silica row frames a value.
 
-    A leading theme icon, the content itself, and a caption below it, on the
+    A leading icon, the content itself, and a caption below it, on the
     margins a Silica value row uses, so a row of chips lines up with the
     fields around it. The component holds no content of its own: the caller
     places some inside and keeps it between \c grooveLeftMargin and
@@ -20,7 +20,7 @@
 
         width: parent.width
         description: qsTr("Tags")
-        icon.source: Qt.resolvedUrl("../icons/icon-m-tag.svg")
+        icon.source: Qt.resolvedUrl("../icons/icon-m-tags.svg")
 
         TagChips {
             x: field.grooveLeftMargin

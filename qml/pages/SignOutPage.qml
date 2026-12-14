@@ -44,7 +44,7 @@ Page {
     // moment the other one is done.
     function pushOwed() {
         if (Lappu.busy)
-            return;
+            return ;
 
         page.pushed = true;
         Lappu.sync();
@@ -55,20 +55,18 @@ Page {
     // notes here as surely as a refusal does.
     function leaveIfNothingOwed() {
         if (!page.leaving || Lappu.busy)
-            return;
+            return ;
 
         if (!page.pushed) {
             page.pushOwed();
-            return;
+            return ;
         }
-
         page.leaving = false;
         page.pushed = false;
         if (Lappu.owedCount === 0 && Lappu.conflictCount === 0) {
             Lappu.logout();
-            return;
+            return ;
         }
-
         app.showToast(qsTr("Some local changes haven't synced to the server yet."));
     }
 

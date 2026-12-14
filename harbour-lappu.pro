@@ -87,7 +87,9 @@ DISTFILES += \
     qml/components/ToolbarStop.qml \
     qml/cover/CoverPage.qml \
     qml/cover/cover-note.png \
+    qml/icons/icon-m-category.svg \
     qml/icons/icon-m-tag.svg \
+    qml/icons/icon-m-tags.svg \
     qml/notes/NoteFormat.js \
     qml/notes/NotesStore.qml \
     qml/pages/AboutPage.qml \

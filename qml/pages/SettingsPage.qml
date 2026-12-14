@@ -22,9 +22,8 @@ Page {
     function signOut() {
         if (Lappu.owedCount > 0 || Lappu.conflictCount > 0) {
             pageStack.push(Qt.resolvedUrl("SignOutPage.qml"));
-            return;
+            return ;
         }
-
         remorse.execute(qsTr("Signing out"), function() {
             Lappu.logout();
         });

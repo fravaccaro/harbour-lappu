@@ -7,6 +7,10 @@ import "pages"
 
 ApplicationWindow {
     // The tags are not part of the note, so they are read beside it.
+    // The version this text was read at, taken now that the editor
+    // opens rather than when it saves: a refresh may replace the note
+    // while the dialog is held, and the write has to be offered
+    // against the version it was made from.
 
     id: app
 
@@ -180,10 +184,6 @@ ApplicationWindow {
             "content": note.content,
             "category": note.category,
             "favorite": note.favorite,
-            // The version this text was read at, taken now that the editor
-            // opens rather than when it saves: a refresh may replace the note
-            // while the dialog is held, and the write has to be offered
-            // against the version it was made from.
             "version": Lappu.versionOfNote(note.noteId),
             "tags": Lappu.tagsOfNote(note.noteId)
         });
@@ -202,13 +202,13 @@ ApplicationWindow {
     function reopenUnsavedDraft() {
         if (!unsavedDraft)
             return ;
+
         // The dialog is still being put away, and a page pushed under that
         // transition would be thrown away with it.
         if (pageStack.busy) {
             reopenDraft.restart();
             return ;
         }
-
         var draft = unsavedDraft;
         unsavedDraft = null;
         pageStack.push(Qt.resolvedUrl("pages/NoteEditPage.qml"), draft);

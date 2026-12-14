@@ -38,13 +38,11 @@ Dialog {
     // could not keep: the window takes the text back and opens an editor with
     // it again, so it is not lost with the dialog that wrote it.
     function save() {
-        var id = app.notes.saveNote(page.noteId, titleField.text, bodyField.text,
-                                    page.category, page.favorite, page.version);
+        var id = app.notes.saveNote(page.noteId, titleField.text, bodyField.text, page.category, page.favorite, page.version);
         if (id === 0) {
             page.keepDraft();
-            return;
+            return ;
         }
-
         if (Lappu.tagsAvailable)
             app.notes.saveTags(id, tagEditor.tags);
 
@@ -201,10 +199,17 @@ Dialog {
                     minimumContentHeight: Theme.itemSizeMedium + Theme.paddingSmall
                     onClicked: page.pickCategory()
 
-                    // A category is a folder on the server, which is what the
-                    // theme's own folder icon says without a word.
-                    Icon {
-                        source: "image://theme/icon-m-file-folder"
+                    // The category is a folder on the server, which is what
+                    // the app's own icon says without a word. It is a
+                    // HighlightImage rather than the theme's Icon, the icon
+                    // being a drawing of the app's own: the colour is given
+                    // to it, so it reads on either ambience as the one beside
+                    // the tags does.
+                    HighlightImage {
+                        source: Qt.resolvedUrl("../icons/icon-m-category.svg")
+                        sourceSize.width: Theme.iconSizeMedium
+                        sourceSize.height: Theme.iconSizeMedium
+                        color: Theme.primaryColor
 
                         anchors {
                             left: parent.left
