@@ -925,6 +925,14 @@
         <source>The note was put back.</source>
         <translation>La nota è stata ripristinata.</translation>
     </message>
+    <message>
+        <source>%1 has duplicate copies on the server. Extra copies can be deleted.</source>
+        <translation>%1 è presente più volte sul server. Puoi eliminare le copie in eccesso.</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t save changes on this device. Storage may be full.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -1022,6 +1030,47 @@
     <message>
         <source>Grid</source>
         <translation>Griglia</translation>
+    </message>
+</context>
+<context>
+    <name>SignOutPage</name>
+    <message>
+        <source>Some local changes haven&apos;t synced to the server yet.</source>
+        <translation>Alcune modifiche locali non sono ancora state sincronizzate con il server.</translation>
+    </message>
+    <message>
+        <source>Sync and sign out</source>
+        <translation>Sincronizza ed esci</translation>
+    </message>
+    <message>
+        <source>Sign out anyway</source>
+        <translation>Esci comunque</translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <translation>Esci</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) have local changes not yet uploaded.</source>
+        <translation>
+            <numerusform>una nota ha modifiche non ancora caricate.</numerusform>
+            <numerusform>%n note hanno modifiche non ancora caricate.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them also changed on the server and have a conflict to resolve.</source>
+        <translation>
+            <numerusform>una di queste è cambiata anche sul server e richiede di scegliere una versione.</numerusform>
+            <numerusform>%n di queste sono cambiate anche sul server e richiedono di scegliere una versione.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Signing out removes notes from this device. Anything not yet synced will be lost, while notes already on the server stay safe.</source>
+        <translation>Disconnettendoti rimuoverai le note da questo dispositivo. Le modifiche non sincronizzate andranno perse, mentre quelle già sul server resteranno al sicuro.</translation>
+    </message>
+    <message>
+        <source>To upload everything before signing out, choose Sync and sign out from the menu.</source>
+        <translation>Usa Sincronizza ed esci nel menu per caricare tutto prima di disconnetterti.</translation>
     </message>
 </context>
 <context>

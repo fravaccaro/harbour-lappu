@@ -69,7 +69,7 @@ Page {
             return;
         }
 
-        app.showToast(qsTr("What was waiting has not reached the server."));
+        app.showToast(qsTr("Some local changes haven't synced to the server yet."));
     }
 
     allowedOrientations: Orientation.All
@@ -109,7 +109,7 @@ Page {
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 visible: Lappu.owedCount > 0
                 wrapMode: Text.WordWrap
-                text: qsTr("%n note(s) here with a change the server has not been told about.", "", Lappu.owedCount)
+                text: qsTr("%n note(s) have local changes not yet uploaded.", "", Lappu.owedCount)
             }
 
             Label {
@@ -119,7 +119,7 @@ Page {
                 wrapMode: Text.WordWrap
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeSmall
-                text: qsTr("%n of them changed on the server as well, with a version to choose.", "", Lappu.conflictCount)
+                text: qsTr("%n of them also changed on the server and have a conflict to resolve.", "", Lappu.conflictCount)
             }
 
             Label {
@@ -127,7 +127,7 @@ Page {
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 wrapMode: Text.WordWrap
                 color: Theme.secondaryColor
-                text: qsTr("Signing out removes the notes from this phone. The server keeps what has already reached it, and anything waiting here is lost.")
+                text: qsTr("Signing out removes notes from this device. Anything not yet synced will be lost, while notes already on the server stay safe.")
             }
 
             Label {
@@ -135,7 +135,7 @@ Page {
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 wrapMode: Text.WordWrap
                 color: Theme.secondaryColor
-                text: qsTr("Sync and sign out, in the menu, sends what is waiting first and leaves only once the server has all of it.")
+                text: qsTr("To upload everything before signing out, choose Sync and sign out from the menu.")
             }
 
         }

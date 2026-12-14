@@ -915,6 +915,14 @@
         <source>The note was put back.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>%1 has duplicate copies on the server. Extra copies can be deleted.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t save changes on this device. Storage may be full.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -1010,6 +1018,45 @@
     </message>
     <message>
         <source>Grid</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SignOutPage</name>
+    <message>
+        <source>Some local changes haven&apos;t synced to the server yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sync and sign out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sign out anyway</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) have local changes not yet uploaded.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them also changed on the server and have a conflict to resolve.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Signing out removes notes from this device. Anything not yet synced will be lost, while notes already on the server stay safe.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>To upload everything before signing out, choose Sync and sign out from the menu.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -10,220 +10,199 @@
 #include "notesmodel.h"
 #include "sharedtext.h"
 
-namespace {
-
-// The markers that open a heading or a list item are taken off the line that
-// becomes the title, the way the server's own renderer names a note, so a
-// bullet or a task reads as the thing itself rather than "- [ ] ...".
-QString titleFromLine(QString line)
+namespace
 {
-    while (line.startsWith(QLatin1Char('#')))
-        line.remove(0, 1);
 
-    static const QRegularExpression marker(
-        QStringLiteral("^\\s*(?:[-*+]\\s+(?:\\[[ xX]\\]\\s+)?|\\d{1,9}[.)]\\s+)"));
-    line.remove(marker);
-    return line.trimmed();
-}
+    // The markers that open a heading or a list item are taken off the line that
+    // becomes the title, the way the server's own renderer names a note, so a
+    // bullet or a task reads as the thing itself rather than "- [ ] ...".
+    QString titleFromLine(QString line)
+    {
+        while (line.startsWith(QLatin1Char('#')))
+            line.remove(0, 1);
 
-// A name for a note that was given none, taken from the first line that says
-// anything. The name is worked out here so the pages can show it before the
-// next pull confirms it, and it travels with the note because the v1 API keeps
-// the title it is given rather than deriving one from the content.
-QString noteTitle(const QString &content)
-{
-    const QStringList lines = content.split(QLatin1Char('\n'));
-    for (int i = 0; i < lines.size(); ++i) {
-        const QString line = titleFromLine(lines.at(i).trimmed());
-        if (!line.isEmpty())
-            return line;
+        static const QRegularExpression marker(
+            QStringLiteral("^\\s*(?:[-*+]\\s+(?:\\[[ xX]\\]\\s+)?|\\d{1,9}[.)]\\s+)"));
+        line.remove(marker);
+        return line.trimmed();
     }
 
-    return QObject::tr("New note");
-}
+    // A name for a note that was given none, taken from the first line that says
+    // anything. The name is worked out here so the pages can show it before the
+    // next pull confirms it, and it travels with the note because the v1 API keeps
+    // the title it is given rather than deriving one from the content.
+    QString noteTitle(const QString &content)
+    {
+        const QStringList lines = content.split(QLatin1Char('\n'));
+        for (int i = 0; i < lines.size(); ++i)
+        {
+            const QString line = titleFromLine(lines.at(i).trimmed());
+            if (!line.isEmpty())
+                return line;
+        }
 
-// The name the note is saved under: what the writer typed, or, when they typed
-// nothing, the first line of the body, so a note jotted down in a hurry is
-// still called something. A note that already has a name keeps it, since the
-// editor hands that name back untouched: nothing renames a note but the
-// writer, which is what keeps a name given on the server from being undone.
-QString chosenTitle(const QString &title, const QString &content)
-{
-    const QString typed = title.trimmed();
-    return typed.isEmpty() ? noteTitle(content) : typed;
-}
-
-// A note the server has never seen, which is the only kind worth offering it
-// as a new one. The server numbers its notes from one, so the temporary id a
-// note borrows until then is what tells the two apart.
-bool isLocalOnly(const LocalNote &note)
-{
-    return note.id <= 0;
-}
-
-// What a create was offered with, fingerprinted: the fields the server takes
-// as they are given, and the stamp it adopts from the request. The title is
-// left out, being a file name the server is free to rewrite - a name it
-// already holds gains a number, and one carrying a slash is no name at all -
-// so a note whose name came back changed is still known to be the same one.
-// The listing sends these back on the note it made, which is the only way to
-// tell a create whose answer never came home from one that never arrived: the
-// API offers no key to look such a note up by, and nothing makes a repeated
-// create harmless.
-QString markOf(const LocalNote &note)
-{
-    const QString said = note.content + QLatin1Char('\n') + note.category
-            + QLatin1Char('\n') + (note.favorite ? QLatin1Char('1') : QLatin1Char('0'))
-            + QLatin1Char('\n') + QString::number(note.modified);
-
-    return QString::fromLatin1(QCryptographicHash::hash(said.toUtf8(),
-                                                        QCryptographicHash::Sha1).toHex());
-}
-
-// The edit made here as a note of its own, for when the server's version is
-// given the original note back. The version is dropped along with the id it
-// belonged to, and only the title is labelled: a marker line in the content
-// would become the name of the note on the next pull and would be sent to the
-// server as text the user never wrote.
-LocalNote forkedOnto(const LocalNote &mine, qint64 tempId)
-{
-    LocalNote fork = mine;
-    fork.id = tempId;
-    fork.etag.clear();
-    fork.title = QObject::tr("%1 (my version)").arg(mine.title);
-    fork.deleted = false;
-    return fork;
-}
-
-QVariantMap conflictRow(const QPair<LocalNote, LocalNote> &pair)
-{
-    QVariantMap map;
-    map.insert(QStringLiteral("noteId"), pair.first.id);
-    map.insert(QStringLiteral("mineTitle"), pair.first.title);
-    map.insert(QStringLiteral("mineContent"), pair.first.content);
-    map.insert(QStringLiteral("mineModified"), pair.first.modified);
-    map.insert(QStringLiteral("theirsTitle"), pair.second.title);
-    map.insert(QStringLiteral("theirsContent"), pair.second.content);
-    map.insert(QStringLiteral("theirsModified"), pair.second.modified);
-    map.insert(QStringLiteral("categoryDiffers"), pair.first.category != pair.second.category);
-    map.insert(QStringLiteral("favoriteDiffers"), pair.first.favorite != pair.second.favorite);
-    return map;
-}
-
-// The two refusals that hold a note shut rather than merely going wrong the
-// once: a lock, which the user can lift, and a permission, which they have to
-// be given. Either way the note goes on being refused until something changes
-// on the server, which is what makes it worth listing rather than only saying.
-bool heldShut(int status)
-{
-    return status == 403 || status == 423;
-}
-
-// The note named, since a refusal the user cannot place is one they cannot act
-// on. The Notes app answers 423 for a file Nextcloud has locked, after trying
-// five times itself, and a lock a user placed has no expiry, so the sentence
-// says where it has to be lifted and that nothing here needs redoing.
-QString refusalNotice(int status, const QString &title, const QString &error)
-{
-    if (status == 423) {
-        return QObject::tr("%1 is locked on the server. The change is waiting "
-                           "until the file is unlocked in Nextcloud.").arg(title);
-    }
-    if (status == 403)
-        return QObject::tr("%1 is read-only on the server. The change is waiting.").arg(title);
-
-    return error;
-}
-
-// What the user meant by the tags they set: a name with nothing in it is no
-// tag, and the same tag twice is one tag, whichever way either was spelled.
-// The paths are compared rather than the names, so Work/Ideas and Home/Ideas
-// are two tags as the server holds them to be.
-QStringList cleanTagPaths(const QStringList &paths)
-{
-    QStringList clean;
-    for (int i = 0; i < paths.size(); ++i) {
-        const QString path = paths.at(i).trimmed();
-        if (path.isEmpty() || clean.contains(path, Qt::CaseInsensitive))
-            continue;
-
-        clean.append(path);
+        return QObject::tr("New note");
     }
 
-    clean.sort(Qt::CaseInsensitive);
-    return clean;
-}
+    // The name the note is saved under: what the writer typed, or, when they typed
+    // nothing, the first line of the body, so a note jotted down in a hurry is
+    // still called something. A note that already has a name keeps it, since the
+    // editor hands that name back untouched: nothing renames a note but the
+    // writer, which is what keeps a name given on the server from being undone.
+    QString chosenTitle(const QString &title, const QString &content)
+    {
+        const QString typed = title.trimmed();
+        return typed.isEmpty() ? noteTitle(content) : typed;
+    }
 
-QVariantMap tagRow(const QString &path, int count)
-{
-    QVariantMap map;
-    map.insert(QStringLiteral("path"), path);
-    map.insert(QStringLiteral("count"), count);
-    return map;
-}
+    // A note the server has never seen, which is the only kind worth offering it
+    // as a new one. The server numbers its notes from one, so the temporary id a
+    // note borrows until then is what tells the two apart.
+    bool isLocalOnly(const LocalNote &note)
+    {
+        return note.id <= 0;
+    }
 
-// One version as the pages read it. The text travels with the row: it came
-// with the listing, so reading a version asks the server nothing.
-QVariantMap versionRow(const NoteVersion &version)
-{
-    QVariantMap map;
-    map.insert(QStringLiteral("timestamp"), version.timestamp);
-    map.insert(QStringLiteral("text"), version.text);
-    return map;
-}
+    // What a create was offered with, fingerprinted: the fields the server takes
+    // as they are given, and the stamp it adopts from the request. The title is
+    // left out, being a file name the server is free to rewrite - a name it
+    // already holds gains a number, and one carrying a slash is no name at all -
+    // so a note whose name came back changed is still known to be the same one.
+    // The listing sends these back on the note it made, which is the only way to
+    // tell a create whose answer never came home from one that never arrived: the
+    // API offers no key to look such a note up by, and nothing makes a repeated
+    // create harmless.
+    QString markOf(const LocalNote &note)
+    {
+        const QString said = note.content + QLatin1Char('\n') + note.category + QLatin1Char('\n') + (note.favorite ? QLatin1Char('1') : QLatin1Char('0')) + QLatin1Char('\n') + QString::number(note.modified);
 
-// A deleted note as the pages read it. Where it was is carried as well as
-// shown: it is half of what a restore names the note by.
-QVariantMap trashedRow(const TrashedNote &note)
-{
-    QVariantMap map;
-    map.insert(QStringLiteral("title"), note.title);
-    map.insert(QStringLiteral("originalLocation"), note.originalLocation);
-    map.insert(QStringLiteral("subFolderPath"), note.subFolderPath);
-    map.insert(QStringLiteral("deleted"), note.deleted);
-    return map;
-}
+        return QString::fromLatin1(QCryptographicHash::hash(said.toUtf8(),
+                                                            QCryptographicHash::Sha1)
+                                       .toHex());
+    }
 
-QVariantMap lockedRow(const LocalNote &note, int status)
-{
-    QVariantMap map;
-    map.insert(QStringLiteral("noteId"), note.id);
-    map.insert(QStringLiteral("title"), note.title);
-    map.insert(QStringLiteral("modified"), note.modified);
-    map.insert(QStringLiteral("reason"),
-               status == 403 ? QStringLiteral("readOnly") : QStringLiteral("locked"));
-    return map;
-}
+    // The edit made here as a note of its own, for when the server's version is
+    // given the original note back. The version is dropped along with the id it
+    // belonged to, and only the title is labelled: a marker line in the content
+    // would become the name of the note on the next pull and would be sent to the
+    // server as text the user never wrote.
+    LocalNote forkedOnto(const LocalNote &mine, qint64 tempId)
+    {
+        LocalNote fork = mine;
+        fork.id = tempId;
+        fork.etag.clear();
+        fork.title = QObject::tr("%1 (my version)").arg(mine.title);
+        fork.deleted = false;
+        return fork;
+    }
+
+    QVariantMap conflictRow(const QPair<LocalNote, LocalNote> &pair)
+    {
+        QVariantMap map;
+        map.insert(QStringLiteral("noteId"), pair.first.id);
+        map.insert(QStringLiteral("mineTitle"), pair.first.title);
+        map.insert(QStringLiteral("mineContent"), pair.first.content);
+        map.insert(QStringLiteral("mineModified"), pair.first.modified);
+        map.insert(QStringLiteral("theirsTitle"), pair.second.title);
+        map.insert(QStringLiteral("theirsContent"), pair.second.content);
+        map.insert(QStringLiteral("theirsModified"), pair.second.modified);
+        map.insert(QStringLiteral("categoryDiffers"), pair.first.category != pair.second.category);
+        map.insert(QStringLiteral("favoriteDiffers"), pair.first.favorite != pair.second.favorite);
+        return map;
+    }
+
+    // The two refusals that hold a note shut rather than merely going wrong the
+    // once: a lock, which the user can lift, and a permission, which they have to
+    // be given. Either way the note goes on being refused until something changes
+    // on the server, which is what makes it worth listing rather than only saying.
+    bool heldShut(int status)
+    {
+        return status == 403 || status == 423;
+    }
+
+    // The note named, since a refusal the user cannot place is one they cannot act
+    // on. The Notes app answers 423 for a file Nextcloud has locked, after trying
+    // five times itself, and a lock a user placed has no expiry, so the sentence
+    // says where it has to be lifted and that nothing here needs redoing.
+    QString refusalNotice(int status, const QString &title, const QString &error)
+    {
+        if (status == 423)
+        {
+            return QObject::tr("%1 is locked on the server. The change is waiting "
+                               "until the file is unlocked in Nextcloud.")
+                .arg(title);
+        }
+        if (status == 403)
+            return QObject::tr("%1 is read-only on the server. The change is waiting.").arg(title);
+
+        return error;
+    }
+
+    // What the user meant by the tags they set: a name with nothing in it is no
+    // tag, and the same tag twice is one tag, whichever way either was spelled.
+    // The paths are compared rather than the names, so Work/Ideas and Home/Ideas
+    // are two tags as the server holds them to be.
+    QStringList cleanTagPaths(const QStringList &paths)
+    {
+        QStringList clean;
+        for (int i = 0; i < paths.size(); ++i)
+        {
+            const QString path = paths.at(i).trimmed();
+            if (path.isEmpty() || clean.contains(path, Qt::CaseInsensitive))
+                continue;
+
+            clean.append(path);
+        }
+
+        clean.sort(Qt::CaseInsensitive);
+        return clean;
+    }
+
+    QVariantMap tagRow(const QString &path, int count)
+    {
+        QVariantMap map;
+        map.insert(QStringLiteral("path"), path);
+        map.insert(QStringLiteral("count"), count);
+        return map;
+    }
+
+    // One version as the pages read it. The text travels with the row: it came
+    // with the listing, so reading a version asks the server nothing.
+    QVariantMap versionRow(const NoteVersion &version)
+    {
+        QVariantMap map;
+        map.insert(QStringLiteral("timestamp"), version.timestamp);
+        map.insert(QStringLiteral("text"), version.text);
+        return map;
+    }
+
+    // A deleted note as the pages read it. Where it was is carried as well as
+    // shown: it is half of what a restore names the note by.
+    QVariantMap trashedRow(const TrashedNote &note)
+    {
+        QVariantMap map;
+        map.insert(QStringLiteral("title"), note.title);
+        map.insert(QStringLiteral("originalLocation"), note.originalLocation);
+        map.insert(QStringLiteral("subFolderPath"), note.subFolderPath);
+        map.insert(QStringLiteral("deleted"), note.deleted);
+        return map;
+    }
+
+    QVariantMap lockedRow(const LocalNote &note, int status)
+    {
+        QVariantMap map;
+        map.insert(QStringLiteral("noteId"), note.id);
+        map.insert(QStringLiteral("title"), note.title);
+        map.insert(QStringLiteral("modified"), note.modified);
+        map.insert(QStringLiteral("reason"),
+                   status == 403 ? QStringLiteral("readOnly") : QStringLiteral("locked"));
+        return map;
+    }
 
 }
 
 Session::Session(Config *config, NotesModel *notes, QObject *parent)
-    : QObject(parent)
-    , m_config(config)
-    , m_notes(notes)
-    , m_busy(false)
-    , m_pullAfter(false)
-    , m_reconciling(false)
-    , m_announce(false)
-    , m_owedWhileBusy(false)
-    , m_pushed(0)
-    , m_syncedOnStart(false)
-    , m_qownNotes(false)
-    , m_tagsAvailable(false)
-    , m_tagRequest(false)
-    , m_tagNoteInFlight(0)
-    , m_tagRetried(false)
-    , m_tagSettled(0)
-    , m_trashAvailable(false)
-    , m_trashBusy(false)
-    , m_versionsAvailable(false)
-    , m_versionsNote(0)
-    , m_versionsWanted(0)
-    , m_versionsAsked(0)
-    , m_versionsBusy(false)
-    , m_probeAnswered(false)
-    , m_syncWhenProbed(false)
-    , m_owedWhileProbing(false)
+    : QObject(parent), m_config(config), m_notes(notes), m_busy(false), m_pullAfter(false), m_reconciling(false), m_announce(false), m_owedWhileBusy(false), m_pushed(0), m_syncedOnStart(false), m_qownNotes(false), m_tagsAvailable(false), m_tagRequest(false), m_tagNoteInFlight(0), m_tagRetried(false), m_tagSettled(0), m_trashAvailable(false), m_trashBusy(false), m_versionsAvailable(false), m_versionsNote(0), m_versionsWanted(0), m_versionsAsked(0), m_versionsBusy(false), m_probeAnswered(false), m_syncWhenProbed(false), m_owedWhileProbing(false)
 {
     m_syncTimer.setSingleShot(false);
     connect(&m_syncTimer, &QTimer::timeout, this, &Session::sync);
@@ -462,7 +441,8 @@ void Session::setTrashAvailable(bool available)
         return;
 
     m_trashAvailable = available;
-    if (!available && !m_trash.isEmpty()) {
+    if (!available && !m_trash.isEmpty())
+    {
         m_trash.clear();
         emit trashChanged();
     }
@@ -531,7 +511,8 @@ void Session::applyCredentials()
 void Session::applySyncTimer()
 {
     const int minutes = m_config->syncInterval();
-    if (minutes <= 0 || !m_config->isConfigured()) {
+    if (minutes <= 0 || !m_config->isConfigured())
+    {
         m_syncTimer.stop();
         return;
     }
@@ -573,7 +554,8 @@ void Session::cancelLogin()
 {
     m_login.cancel();
     setBusy(false);
-    if (!m_loginUrl.isEmpty()) {
+    if (!m_loginUrl.isEmpty())
+    {
         m_loginUrl.clear();
         emit loginUrlChanged();
     }
@@ -667,7 +649,8 @@ void Session::sync()
     // Which app the notes are served by is not settled yet, and a request
     // sent to the wrong one would fail over something the server is about to
     // say. The run waits for the answer rather than being dropped.
-    if (!m_probeAnswered) {
+    if (!m_probeAnswered)
+    {
         m_syncWhenProbed = true;
         return;
     }
@@ -689,14 +672,16 @@ void Session::pushDirty()
     if (!m_config->isConfigured())
         return;
 
-    if (!m_probeAnswered) {
+    if (!m_probeAnswered)
+    {
         m_owedWhileProbing = true;
         return;
     }
 
     // The run going out took its queue when it started, so this note is not
     // in it. It is written down instead and sent once that run ends.
-    if (m_busy) {
+    if (m_busy)
+    {
         m_owedWhileBusy = true;
         return;
     }
@@ -728,20 +713,24 @@ void Session::pushNext()
     // Kept so the answer can be told from the row it was made from: the user
     // may write to that row again before the answer arrives.
     m_inFlight = note;
-    if (note.id == 0) {
+    if (note.id == 0)
+    {
         queueDrained();
         return;
     }
 
-    if (note.deleted) {
-        if (!isLocalOnly(note)) {
+    if (note.deleted)
+    {
+        if (!isLocalOnly(note))
+        {
             m_api.deleteNote(note.id);
             return;
         }
 
         // A delete of a note the server may have made all the same: there is
         // an id to delete only once the listing has said which note it is.
-        if (!note.createMark.isEmpty()) {
+        if (!note.createMark.isEmpty())
+        {
             m_pending.prepend(note);
             reconcile();
             return;
@@ -753,7 +742,8 @@ void Session::pushNext()
         return;
     }
 
-    if (!isLocalOnly(note)) {
+    if (!isLocalOnly(note))
+    {
         m_api.updateNote(note);
         return;
     }
@@ -762,7 +752,8 @@ void Session::pushNext()
     // already have been made. The server's own listing is the only thing that
     // says so, and it is read before the note is offered a second time: the
     // API takes no key that would make the same create harmless to repeat.
-    if (!note.createMark.isEmpty()) {
+    if (!note.createMark.isEmpty())
+    {
         m_pending.prepend(note);
         reconcile();
         return;
@@ -795,14 +786,16 @@ void Session::reconcile()
 void Session::reconcileDoubtful(const QVector<LocalNote> &notes)
 {
     const QVector<LocalNote> owed = m_cache.dirtyNotes();
-    for (int i = 0; i < owed.size(); ++i) {
+    for (int i = 0; i < owed.size(); ++i)
+    {
         const LocalNote draft = owed.at(i);
         if (draft.createMark.isEmpty() || !isLocalOnly(draft))
             continue;
 
         int copies = 0;
         const LocalNote created = createdNoteOf(draft, notes, &copies);
-        if (created.id == 0) {
+        if (created.id == 0)
+        {
             // Deleted here while the create was in doubt, and never made:
             // there is nothing left on either side to keep.
             if (draft.deleted)
@@ -818,9 +811,9 @@ void Session::reconcileDoubtful(const QVector<LocalNote> &notes)
         // can tell one of them from a note the user made of their own, so
         // they are left where they are and said, rather than deleted on a
         // guess.
-        if (copies > 1) {
-            emit notice(tr("%1 was created on the server more than once. "
-                           "The extra copies can be deleted.").arg(created.title));
+        if (copies > 1)
+        {
+            emit notice(tr("%1 has duplicate copies on the server. Extra copies can be deleted.").arg(created.title));
         }
     }
 }
@@ -834,7 +827,8 @@ LocalNote Session::createdNoteOf(const LocalNote &draft, const QVector<LocalNote
 {
     LocalNote found;
     *copies = 0;
-    for (int i = 0; i < notes.size(); ++i) {
+    for (int i = 0; i < notes.size(); ++i)
+    {
         if (markOf(notes.at(i)) != draft.createMark)
             continue;
 
@@ -857,7 +851,8 @@ void Session::adoptCreated(const LocalNote &draft, const LocalNote &created)
     if (row.id == 0)
         return;
 
-    if (!row.deleted && sameNote(row, created)) {
+    if (!row.deleted && sameNote(row, created))
+    {
         m_cache.markClean(row.id, created);
         return;
     }
@@ -874,7 +869,8 @@ void Session::adoptCreated(const LocalNote &draft, const LocalNote &created)
 // being waited for twice. An id of 0 is nothing left to send.
 LocalNote Session::takeNextOwed()
 {
-    while (!m_pending.isEmpty()) {
+    while (!m_pending.isEmpty())
+    {
         const LocalNote note = m_pending.takeFirst();
         if (indexOfConflict(note.id) < 0)
             return note;
@@ -887,7 +883,8 @@ void Session::queueDrained()
 {
     const bool pull = m_pullAfter || (m_pushed > 0 && m_config->syncAfterPush());
     m_pullAfter = false;
-    if (pull) {
+    if (pull)
+    {
         fetchNotes();
         return;
     }
@@ -922,9 +919,11 @@ void Session::onNotesReady(const QVector<LocalNote> &notes)
     // interrupted is still going out, and the queue is taken again since what
     // the listing settled is no longer owed. A listing the device would not
     // take settles nothing, so the run ends rather than asking for it again.
-    if (m_reconciling) {
+    if (m_reconciling)
+    {
         m_reconciling = false;
-        if (!took) {
+        if (!took)
+        {
             setBusy(false);
             return;
         }
@@ -1003,8 +1002,7 @@ bool Session::settleWritten(const LocalNote &saved)
     // the server's echo would throw that newer edit away and, worse, clear the
     // very mark that was to send it. A delete made meanwhile counts the same,
     // since settling would unmark it.
-    const bool writtenAgain = now.id != 0
-            && (now.deleted || !sameNote(now, m_inFlight));
+    const bool writtenAgain = now.id != 0 && (now.deleted || !sameNote(now, m_inFlight));
     if (writtenAgain)
         return keepOwedOver(saved);
 
@@ -1042,7 +1040,8 @@ void Session::restartOwed(const LocalNote &mine)
     fresh.etag.clear();
     fresh.deleted = false;
     // The row the edit was made on goes as this one arrives, in one write.
-    if (!m_cache.moveOwed(mine.id, fresh)) {
+    if (!m_cache.moveOwed(mine.id, fresh))
+    {
         reportUnwritable();
         return;
     }
@@ -1053,7 +1052,8 @@ void Session::restartOwed(const LocalNote &mine)
         m_config->setCoverNoteId(fresh.id);
 
     emit notice(tr("%1 was deleted on the server. The change made here is kept "
-                   "as a new note.").arg(mine.title));
+                   "as a new note.")
+                    .arg(mine.title));
 }
 
 // A refused write is not a failure: the server answered, and answered well,
@@ -1064,14 +1064,16 @@ void Session::onConflict(const LocalNote &remote)
     const LocalNote mine = m_cache.note(remote.id);
     // Gone, or settled while the answer was travelling: a stale refusal with
     // nothing left to argue about.
-    if (mine.id == 0 || !mine.dirty) {
+    if (mine.id == 0 || !mine.dirty)
+    {
         pushNext();
         return;
     }
 
     // Deleted here. The note stays owed as it is, and the delete the next run
     // sends carries no version for the server to refuse.
-    if (mine.deleted) {
+    if (mine.deleted)
+    {
         pushNext();
         return;
     }
@@ -1089,7 +1091,8 @@ void Session::onConflict(const LocalNote &remote)
 // server's word for it and nothing is worth saying about it either.
 void Session::settleOrAsk(const LocalNote &mine, const LocalNote &theirs)
 {
-    if (sameNote(mine, theirs)) {
+    if (sameNote(mine, theirs))
+    {
         m_cache.markClean(mine.id, theirs);
         reloadModels();
         return;
@@ -1100,12 +1103,13 @@ void Session::settleOrAsk(const LocalNote &mine, const LocalNote &theirs)
     // Said whether or not the sync was asked for: a note that stopped being
     // sent, and a page that appeared to settle it, both need a reason.
     emit notice(tr("%1 changed on the server as well. Choose which version to keep.")
-                .arg(theirs.title));
+                    .arg(theirs.title));
 }
 
 int Session::indexOfConflict(qint64 noteId) const
 {
-    for (int i = 0; i < m_conflicts.size(); ++i) {
+    for (int i = 0; i < m_conflicts.size(); ++i)
+    {
         if (m_conflicts.at(i).first.id == noteId)
             return i;
     }
@@ -1148,7 +1152,8 @@ void Session::resolveKeepMine(int noteId)
     emit conflictsChanged();
     // A device that will not take the version leaves the row as it was and
     // the answer standing: the next refusal asks the same question again.
-    if (!m_cache.setEtag(pair.first.id, pair.second.etag)) {
+    if (!m_cache.setEtag(pair.first.id, pair.second.etag))
+    {
         reportUnwritable();
         return;
     }
@@ -1169,7 +1174,8 @@ void Session::resolveKeepTheirs(int noteId)
     emit conflictsChanged();
     // A row the device would not write stays owed, with the text written here
     // still on it: the next run earns the same refusal and asks again.
-    if (!m_cache.markClean(noteId, pair.second)) {
+    if (!m_cache.markClean(noteId, pair.second))
+    {
         reportUnwritable();
         return;
     }
@@ -1193,7 +1199,8 @@ void Session::resolveKeepBoth(int noteId)
     // The fork is written before the original is settled: a device that will
     // not take it then leaves both texts where they were rather than keeping
     // one of them and forgetting the other.
-    if (!m_cache.upsertLocal(fork)) {
+    if (!m_cache.upsertLocal(fork))
+    {
         emit conflictsChanged();
         reportUnwritable();
         return;
@@ -1207,7 +1214,8 @@ void Session::resolveKeepBoth(int noteId)
     m_pending.append(fork);
     reloadModels();
     emit conflictsChanged();
-    if (!original) {
+    if (!original)
+    {
         reportUnwritable();
         return;
     }
@@ -1249,12 +1257,15 @@ void Session::rememberLocked(int status)
 
     const int at = indexOfLocked(m_inFlight.id);
     const QPair<qint64, int> held = qMakePair(m_inFlight.id, status);
-    if (at >= 0) {
+    if (at >= 0)
+    {
         if (m_locked.at(at) == held)
             return;
 
         m_locked[at] = held;
-    } else {
+    }
+    else
+    {
         m_locked.append(held);
     }
     emit lockedChanged();
@@ -1267,7 +1278,8 @@ void Session::rememberLocked(int status)
 void Session::pruneLocked()
 {
     const int was = m_locked.size();
-    for (int i = m_locked.size() - 1; i >= 0; --i) {
+    for (int i = m_locked.size() - 1; i >= 0; --i)
+    {
         const LocalNote note = m_cache.note(m_locked.at(i).first);
         if (note.id == 0 || !(note.dirty || note.deleted))
             m_locked.remove(i);
@@ -1279,7 +1291,8 @@ void Session::pruneLocked()
 
 int Session::indexOfLocked(qint64 noteId) const
 {
-    for (int i = 0; i < m_locked.size(); ++i) {
+    for (int i = 0; i < m_locked.size(); ++i)
+    {
         if (m_locked.at(i).first == noteId)
             return i;
     }
@@ -1348,7 +1361,8 @@ void Session::pushOwedTags()
         return;
 
     const QVector<qint64> owing = m_cache.notesOwingTags();
-    for (int i = 0; i < owing.size(); ++i) {
+    for (int i = 0; i < owing.size(); ++i)
+    {
         if (owing.at(i) <= 0)
             continue;
 
@@ -1382,10 +1396,11 @@ void Session::onNoteTagsStale(qint64 noteId)
 {
     m_tagRequest = false;
     m_tagNoteInFlight = 0;
-    if (m_tagRetried) {
+    if (m_tagRetried)
+    {
         m_tagRetried = false;
         emit notice(tr("The tags changed on the server. The tags of %1 are waiting.")
-                    .arg(m_cache.note(noteId).title));
+                        .arg(m_cache.note(noteId).title));
         return;
     }
 
@@ -1416,7 +1431,8 @@ QVariantList Session::tags() const
         counts.insert(known.at(i).path, 0);
 
     QHash<qint64, QStringList>::const_iterator it = carried.constBegin();
-    for (; it != carried.constEnd(); ++it) {
+    for (; it != carried.constEnd(); ++it)
+    {
         const QStringList paths = it.value();
         for (int i = 0; i < paths.size(); ++i)
             counts.insert(paths.at(i), counts.value(paths.at(i)) + 1);
@@ -1462,12 +1478,14 @@ void Session::setNoteTags(int noteId, const QStringList &paths)
     if (wanted == cleanTagPaths(m_cache.tagsOf(note.id)))
         return;
 
-    if (!m_cache.tagsWritable()) {
+    if (!m_cache.tagsWritable())
+    {
         emit notice(tr("The tags of the note folder are read-only on the server."));
         return;
     }
 
-    if (!m_cache.setOwedTags(note.id, wanted)) {
+    if (!m_cache.setOwedTags(note.id, wanted))
+    {
         reportUnwritable();
         return;
     }
@@ -1518,7 +1536,8 @@ QVariantList Session::noteVersions() const
 void Session::onVersionsReady(qint64 noteId, const QVector<NoteVersion> &versions)
 {
     setVersionsBusy(false);
-    if (noteId != m_versionsWanted) {
+    if (noteId != m_versionsWanted)
+    {
         sendVersionRequest();
         return;
     }
@@ -1631,9 +1650,10 @@ void Session::dropRestored()
     if (m_restoring.originalLocation.isEmpty())
         return;
 
-    for (int i = 0; i < m_trash.size(); ++i) {
-        if (m_trash.at(i).originalLocation != m_restoring.originalLocation
-                || m_trash.at(i).deleted != m_restoring.deleted) {
+    for (int i = 0; i < m_trash.size(); ++i)
+    {
+        if (m_trash.at(i).originalLocation != m_restoring.originalLocation || m_trash.at(i).deleted != m_restoring.deleted)
+        {
             continue;
         }
 
@@ -1685,7 +1705,8 @@ void Session::discardLocal(int noteId)
     // A change the device would not let go of is still owed and still shown
     // on the note: the refusal is said rather than a refresh asked for that
     // would only bring the same change back.
-    if (!abandonOwed(note.id)) {
+    if (!abandonOwed(note.id))
+    {
         reportUnwritable();
         return;
     }
@@ -1734,7 +1755,8 @@ bool Session::store(const LocalNote &note)
 {
     // Nothing is offered to the server for a change the device did not keep:
     // the queue is read out of the cache, so there would be nothing to send.
-    if (!m_cache.upsertLocal(note)) {
+    if (!m_cache.upsertLocal(note))
+    {
         reportUnwritable();
         return false;
     }
@@ -1751,8 +1773,7 @@ bool Session::store(const LocalNote &note)
 // the user may not have asked for.
 void Session::reportUnwritable()
 {
-    emit notice(tr("The change could not be saved on this device. There may be "
-                   "no room left for the notes."));
+    emit notice(tr("Couldn't save changes on this device. Storage may be full."));
 }
 
 QString Session::versionOfNote(int noteId) const
@@ -1832,9 +1853,10 @@ void Session::deleteNote(int noteId)
     // is rather than having it come back without a word.
     const bool mayBeThere = !note.createMark.isEmpty();
     const bool gone = isLocalOnly(note) && !mayBeThere
-            ? m_cache.remove(note.id)
-            : m_cache.markDeleted(note.id);
-    if (!gone) {
+                          ? m_cache.remove(note.id)
+                          : m_cache.markDeleted(note.id);
+    if (!gone)
+    {
         reportUnwritable();
         return;
     }
