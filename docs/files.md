@@ -106,12 +106,12 @@ Sailjail gives Lappu three private directories of its own, named after the organ
 | Path | Holds |
 |---|---|
 | `~/.config/org.frapps/harbour-lappu` | `settings.conf` - the server address, the user name, the sort, view and sync settings, the pinned note |
-| `~/.local/share/org.frapps/harbour-lappu` | `notes.sqlite` - the copy of the notes |
+| `~/.local/share/org.frapps/harbour-lappu` | `notes-<account>.sqlite` - the copy of the notes, one file per account |
 | `~/.cache/org.frapps/harbour-lappu` | whatever the web view leaves behind while signing in; nothing the app writes itself |
 
 The app password is not in any of these. It is kept in Sailfish Secrets, in a collection locked with the device lock.
 
-The config and data directories are declared for the system backup, so a backup made by Sailfish OS carries the settings and the local copy of the notes.
+The config and data directories are declared for the system backup, so a backup made by Sailfish OS carries the settings and the local copies of the notes. Signing out deletes the file of the account being left and leaves any other account's file where it is.
 
 ## Permissions
 

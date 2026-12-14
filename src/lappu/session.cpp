@@ -670,11 +670,21 @@ void Session::logout()
     m_qown.abandon();
     m_syncTimer.stop();
     // The notes, the tags and the folders are this account's, and leaving
-    // empties them before the state that read them is forgotten, so nothing
-    // the pages are told about is read from a store that still holds them.
-    m_cache.clear();
-    m_cache.clearTags();
-    m_cache.clearFolders();
+    // drops them from the device. The database file goes whole rather than
+    // being emptied: a DELETE leaves the text of a deleted note in SQLite's
+    // free pages, and signing out is the one act that says nothing of the
+    // account stays. Other accounts' files are not touched.
+    const bool discarded = m_cache.discardAccount();
+    if (!discarded)
+    {
+        // The file would not go, so it is emptied instead: what the pages can
+        // read must not outlive the account even when the device refuses the
+        // deletion.
+        m_cache.open();
+        m_cache.clear();
+        m_cache.clearTags();
+        m_cache.clearFolders();
+    }
     // The local side of a pair was one of the rows just dropped, so there is
     // nothing left for an answer to settle, and nothing left owed for the
     // server to be holding shut. The probe was abandoned above, and anything
@@ -685,6 +695,8 @@ void Session::logout()
     reloadModels();
     emit tagsChanged();
     emit foldersChanged();
+    if (!discarded)
+        emit notice(tr("Couldn't delete the notes from this device."));
     m_api.setNotesRoot(QString());
 }
 

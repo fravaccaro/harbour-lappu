@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QFile>
 #include <QHash>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -333,6 +334,39 @@ private slots:
 
         QVERIFY(bobServer.noteWrites.isEmpty());
         QCOMPARE(aliceServer.noteWrites.size(), 1);
+    }
+
+    void loggingOutDeletesTheAccountsFile()
+    {
+        removeStoredData();
+        FakeServer server;
+        QVERIFY(server.start());
+
+        Config config;
+        config.setServerUrl(server.baseUrl());
+        config.setUsername(QStringLiteral("alice"));
+        config.setPassword(QStringLiteral("alice-password"));
+        NotesModel notes;
+        Session session(&config, &notes);
+
+        QVERIFY(session.saveNote(0, QStringLiteral("Alice secret"),
+                                 QStringLiteral("Alice secret"), QString(),
+                                 false, QString()) < 0);
+
+        const QString path = dataDirectory() + QStringLiteral("/notes-")
+                + NotesCache::accountKey(server.baseUrl(), QStringLiteral("alice"))
+                + QStringLiteral(".sqlite");
+        QVERIFY(QFile::exists(path));
+
+        // Signing out is the one act that drops what has not been sent, and
+        // the file goes rather than being left with deleted rows in it.
+        session.logout();
+        QVERIFY(!QFile::exists(path));
+
+        NotesCache alice(dataDirectory());
+        QVERIFY(alice.bindAccount(server.baseUrl(), QStringLiteral("alice")));
+        QVERIFY(alice.open());
+        QCOMPARE(alice.dirtyCount(), 0);
     }
 
     void signingBackInAsTheSameAccountStillSendsWhatIsOwed()

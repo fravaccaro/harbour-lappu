@@ -35,6 +35,7 @@ private slots:
     void sameAccountKeepsItsCache();
     void noAccountKeepsNothing();
     void legacyCacheGoesToTheSignedInAccount();
+    void discardAccountRemovesOnlyItsOwnFile();
 };
 
 void TestNotesCache::accountKeyNamesTheSameAccountTheSameWay()
@@ -192,6 +193,56 @@ void TestNotesCache::legacyCacheGoesToTheSignedInAccount()
     QVERIFY(bob.bindAccount(server, QStringLiteral("bob")));
     QVERIFY(bob.open());
     QCOMPARE(bob.dirtyCount(), 0);
+}
+
+void TestNotesCache::discardAccountRemovesOnlyItsOwnFile()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString server = QStringLiteral("https://cloud.example.org");
+    const QString alicePath = accountPath(dir.path(), server, QStringLiteral("alice"));
+    const QString bobPath = accountPath(dir.path(), server, QStringLiteral("bob"));
+    {
+        NotesCache alice(dir.path());
+        QVERIFY(alice.bindAccount(server, QStringLiteral("alice")));
+        QVERIFY(alice.open());
+        QVERIFY(alice.upsertLocal(dirtyNote(5, QStringLiteral("Alice's note"))));
+    }
+    {
+        NotesCache bob(dir.path());
+        QVERIFY(bob.bindAccount(server, QStringLiteral("bob")));
+        QVERIFY(bob.open());
+        QVERIFY(bob.upsertLocal(dirtyNote(7, QStringLiteral("Bob's note"))));
+    }
+
+    NotesCache alice(dir.path());
+    QVERIFY(alice.bindAccount(server, QStringLiteral("alice")));
+    QVERIFY(alice.open());
+
+    // SQLite may leave a log beside the database; it goes with it.
+    QFile log(alicePath + QStringLiteral("-wal"));
+    QVERIFY(log.open(QIODevice::WriteOnly));
+    log.write("a row that was not checkpointed");
+    log.close();
+
+    QVERIFY(alice.discardAccount());
+    QVERIFY(!QFile::exists(alicePath));
+    QVERIFY(!QFile::exists(alicePath + QStringLiteral("-wal")));
+    QVERIFY(!alice.belongsTo(server, QStringLiteral("alice")));
+
+    // Bob's file was never this account's to drop.
+    QVERIFY(QFile::exists(bobPath));
+    NotesCache bob(dir.path());
+    QVERIFY(bob.bindAccount(server, QStringLiteral("bob")));
+    QVERIFY(bob.open());
+    QCOMPARE(bob.dirtyCount(), 1);
+
+    // Signing back in as Alice starts with nothing rather than her old rows.
+    NotesCache aliceAgain(dir.path());
+    QVERIFY(aliceAgain.bindAccount(server, QStringLiteral("alice")));
+    QVERIFY(aliceAgain.open());
+    QCOMPARE(aliceAgain.dirtyCount(), 0);
 }
 
 QTEST_GUILESS_MAIN(TestNotesCache)

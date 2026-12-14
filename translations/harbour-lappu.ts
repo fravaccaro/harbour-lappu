@@ -923,6 +923,10 @@
         <source>Couldn&apos;t save changes on this device. Storage may be full.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Couldn&apos;t delete the notes from this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>

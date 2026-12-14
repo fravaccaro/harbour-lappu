@@ -933,6 +933,10 @@
         <source>Couldn&apos;t save changes on this device. Storage may be full.</source>
         <translation>Impossibile salvare le modifiche sul dispositivo. Lo spazio di archiviazione potrebbe essere esaurito.</translation>
     </message>
+    <message>
+        <source>Couldn&apos;t delete the notes from this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>

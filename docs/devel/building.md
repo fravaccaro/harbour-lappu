@@ -38,7 +38,7 @@ make
 make check
 ```
 
-`tests/notescache` covers the store and the account binding; `tests/session` drives a password refused with `401` and the sign-in that follows, checking that one account's waiting changes are neither shown to nor sent for another.
+`tests/notescache` covers the store, the account binding and sign-out deletion; `tests/session` drives a password refused with `401` and the sign-in that follows, checking that one account's waiting changes are neither shown to nor sent for another, and that signing out removes that account's file.
 
 ## Documentation
 

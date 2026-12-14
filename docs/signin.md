@@ -35,7 +35,7 @@ Lappu waits for Sailfish Secrets before it shows anything. If the secure storage
 
 ## Signing out
 
-**Sign out**, on the settings page, removes the app password from Sailfish Secrets and empties the local copy of the notes. The note on the cover is let go of at the same time. The app password itself remains listed on the server until you revoke it there.
+**Sign out**, on the settings page, removes the app password from Sailfish Secrets and deletes the local copy of that account's notes. The note on the cover is let go of at the same time. Other accounts' copies are not touched. The app password itself remains listed on the server until you revoke it there.
 
 What has not reached the server goes with it, so signing out with something waiting is never done on a single tap. Where changes are still owed, or a note is waiting for you to choose between its two versions, the button opens a page that says how many of each are waiting and offers the two ways out:
 

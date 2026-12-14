@@ -172,6 +172,40 @@ void NotesCache::close()
     QSqlDatabase::removeDatabase(name);
 }
 
+bool NotesCache::discardAccount()
+{
+    // An in-memory database is dropped by closing it; there is no file.
+    if (m_accountKey.isEmpty())
+    {
+        close();
+        return true;
+    }
+
+    const QString path = databasePath();
+    close();
+
+    // A database is not always one file: SQLite keeps a write-ahead log, a
+    // shared-memory file and a rollback journal beside it while it works, and
+    // any of them may hold a row. None of them outlives the account.
+    const QStringList sidecars = QStringList()
+            << path + QStringLiteral("-wal")
+            << path + QStringLiteral("-shm")
+            << path + QStringLiteral("-journal");
+    for (int i = 0; i < sidecars.size(); ++i)
+    {
+        if (QFile::exists(sidecars.at(i)) && !QFile::remove(sidecars.at(i)))
+            return false;
+    }
+
+    if (QFile::exists(path) && !QFile::remove(path))
+        return false;
+
+    // What was bound is gone, so the next sign-in binds its own account
+    // rather than opening this one's empty file.
+    m_accountKey.clear();
+    return true;
+}
+
 QString NotesCache::databasePath()
 {
     // Nobody is signed in, so there is nothing to keep and no file to keep

@@ -36,6 +36,12 @@ public:
     bool belongsTo(const QString &server, const QString &user) const;
     // The key that names the account, which is what its file is named after.
     static QString accountKey(const QString &server, const QString &user);
+    // Removes the bound account's database from the device, for an account
+    // being signed out of: the file goes whole rather than being emptied,
+    // since an emptied SQLite file can keep the text of a deleted note in its
+    // free pages. The binding is let go of with it. Answers whether every
+    // file went; false leaves the binding in place for the caller to empty.
+    bool discardAccount();
 
     bool open();
     bool isOpen() const;
