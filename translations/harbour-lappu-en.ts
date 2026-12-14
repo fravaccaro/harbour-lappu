@@ -454,6 +454,14 @@
         <source>Previous versions</source>
         <translation>Previous versions</translation>
     </message>
+    <message>
+        <source>Select text</source>
+        <translation>Select text</translation>
+    </message>
+    <message>
+        <source>Show formatting</source>
+        <translation>Show formatting</translation>
+    </message>
 </context>
 <context>
     <name>NoteVersionPage</name>

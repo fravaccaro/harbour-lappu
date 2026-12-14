@@ -1,4 +1,5 @@
 import "../components"
+import "../notes/NoteFormat.js" as Format
 import Opal.LinkHandler 1.0 as L
 import QtQuick 2.0
 import Sailfish.Silica 1.0
@@ -19,6 +20,10 @@ Page {
     // The tags of the note, as paths. They are not part of the note, so they
     // are read beside it and only where the server carries them.
     property var tags: []
+    // A Label cannot be selected and a TextEdit cannot draw the Markdown, so
+    // the note is read as one or the other rather than as one control. The
+    // header icon swaps between the rendered note and the text it reads as.
+    property bool selectMode: false
 
     function load() {
         var note = app.notes.noteById(page.noteId);
@@ -120,6 +125,15 @@ Page {
                 onClicked: app.editNote(page.noteId)
             }
 
+            // The rendered note is the reading view, and the selectable one is
+            // the same note without its Markdown. Reading a passage out is the
+            // one thing the pulley menu offers the body itself.
+            MenuItem {
+                visible: page.content !== "" || page.selectMode
+                text: page.selectMode ? qsTr("Show formatting") : qsTr("Select text")
+                onClicked: page.selectMode = !page.selectMode
+            }
+
         }
 
         Column {
@@ -170,7 +184,7 @@ Page {
 
             NoteBody {
                 width: parent.width
-                visible: page.content !== ""
+                visible: page.content !== "" && !page.selectMode
                 content: page.content
                 readOnly: page.readOnly
                 onTaskClicked: page.toggleTask(lineIndex)
@@ -179,6 +193,41 @@ Page {
                 // No title is passed: the markdown label is not carried by
                 // onLinkActivated, and the note's own title would be a lie.
                 onLinkActivated: L.LinkHandler.openOrCopyUrl(link)
+            }
+
+            // The rendered note is the reading view; this is the copyable one.
+            // The Markdown is taken out, since a TextEdit can hold only plain
+            // text, and a long press selects it for the system's copy menu.
+            TextArea {
+                id: selectArea
+
+                width: parent.width
+                visible: page.selectMode
+                readOnly: true
+                // A read-only field is not focused by a tap by default.
+                focusOnClick: true
+                // Reading is not writing: focusing the text must not bring up
+                // the keyboard, and it must not scroll the page.
+                softwareInputPanelEnabled: false
+                autoScrollEnabled: false
+                wrapMode: TextEdit.Wrap
+                labelVisible: false
+                backgroundStyle: TextEditor.NoBackground
+                color: Theme.primaryColor
+                font.pixelSize: Theme.fontSizeMedium
+                text: Format.plainText(page.content)
+
+                // A read-only Silica field does not take focus on a tap, and
+                // its selection gesture starts only once the editor has focus.
+                // Taking it as the field is shown is what lets the first long
+                // press select rather than being spent asking for focus.
+                onVisibleChanged: {
+                    if (visible) {
+                        forceActiveFocus();
+                    } else {
+                        deselect();
+                    }
+                }
             }
 
             Label {

@@ -11,6 +11,8 @@ The first page is the notes themselves. Each row carries the title of the note, 
 
 A note's title is its **name on the server**, kept apart from the text and set in its own field when you write the note. Left empty, it is taken from the first line of the body, so a note is named the moment you write that line rather than after the next refresh. See [Writing a note](editing).
 
+**Select text**, in the pulley menu, shows the note as plain text with the Markdown taken out, so a long press can select it for copying. **Show formatting** brings the rendered note back. The note itself is unchanged either way.
+
 A row above the notes appears when a note changed on the phone and on the server at once, counting how many are waiting; tapping it opens the two versions side by side to choose between them. A note named **"... (my version)"** is the phone's side of such a choice, kept as a note of its own because **Keep both** was the answer; it keeps that name - the two notes would otherwise share one - until you change its first line. See [Sync, files and permissions](files).
 
 ## The pulley menu

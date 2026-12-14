@@ -453,6 +453,14 @@
         <source>Previous versions</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Select text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show formatting</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>NoteVersionPage</name>
