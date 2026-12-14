@@ -94,7 +94,7 @@ Typing is gathered into steps rather than recorded letter by letter, so one undo
 
 ## Reading a note
 
-The name of the note stands at the top of the page, with a star after it when the note is a favourite, as in the list. The tags the note carries are drawn as chips under it, on a server that has them.
+The name of the note stands at the top of the page with a star beside it: filled when the note is a favourite, outlined when it is not. Tapping the star changes that, as it does in the editor. The tags the note carries are drawn as chips under it, on a server that has them.
 
 The note page draws the Markdown rather than showing the markers: emphasis and strikethrough as written, bullets as bullets, and a link as a link.
 
@@ -140,7 +140,7 @@ A category is a folder, so a nested one is written with slashes - `Work/Meetings
 
 Tags are not part of the note, so they are not written to the note's file: they go to the tag database the QOwnNotes apps share, and only when you accept the dialog. A tag set with no server in reach waits on the phone like any other change and is sent by the next refresh.
 
-The **star** at the end of the Title field marks the note a favourite, the same star the notes list draws beside the name. It folds away with the keyboard, and the title takes the room it stood in. Tapping it fills it in or empties it, and like everything else on the page it is only written when you accept the dialog; the menu of a note offers the same thing without opening the editor.
+The **star** at the end of the Title field marks the note a favourite, the same star the notes list draws beside the name. It folds away with the keyboard, and the title takes the room it stood in. Tapping it fills it in or empties it, and like everything else on the page it is only written when you accept the dialog; the star beside the note's name and the long-press menu of a note in the list offer the same thing without opening the editor.
 
 ## Deleting
 

@@ -86,14 +86,6 @@ Page {
 
         PullDownMenu {
             MenuItem {
-                text: page.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                onClicked: {
-                    app.notes.toggleFavorite(page.noteId);
-                    page.load();
-                }
-            }
-
-            MenuItem {
                 text: app.notes.pinnedNoteId === page.noteId ? qsTr("Unpin from cover") : qsTr("Pin to cover")
                 onClicked: app.togglePin(page.noteId)
             }
@@ -153,10 +145,38 @@ Page {
             spacing: Theme.paddingMedium
 
             PageHeader {
-                // The star stands after the name here as it does in the list,
-                // so a favourite says so while it is being read too.
-                title: app.notes.starredTitle(page.title, page.favorite)
+                id: noteHeader
+
+                title: page.title
                 description: page.headerDescription()
+                // The star is a button of its own at the right edge, so the
+                // title stops short of it while the category and time keep
+                // the edge they always had.
+                rightMargin: Theme.horizontalPageMargin + Theme.iconSizeSmall + Theme.paddingMedium
+                descriptionRightMargin: Theme.horizontalPageMargin
+
+                IconButton {
+                    id: favoriteButton
+
+                    width: Theme.iconSizeSmall
+                    height: Theme.iconSizeSmall
+                    icon.source: page.favorite
+                                 ? "image://theme/icon-m-favorite-selected"
+                                 : "image://theme/icon-m-favorite"
+                    anchors {
+                        right: parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: noteHeader._titleItem.verticalCenter
+                    }
+                    onClicked: {
+                        app.notes.toggleFavorite(page.noteId);
+                        page.load();
+                    }
+
+                    Accessible.name: page.favorite ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                    Accessible.role: Accessible.Button
+                }
+
             }
 
             Label {
