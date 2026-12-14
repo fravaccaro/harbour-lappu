@@ -17,7 +17,7 @@ nav_order: 1
 | `src/lappu/httpclient.*` | `QNetworkAccessManager` wrapper: basic auth, custom methods, TLS preference |
 | `src/lappu/notesapi.*` | Nextcloud Notes API v1 client, under the path the server serves that API at |
 | `src/lappu/qownnotesapi.*` | QOwnNotes client: the request that says what the server carries, the folders of the note folder, its tags, its trash and the previous versions of a note |
-| `src/lappu/notescache.*` | SQLite copy of the notes, of the tags and of the folder paths, in `notes.sqlite` |
+| `src/lappu/notescache.*` | SQLite copy of the notes, of the tags and of the folder paths, one `notes-<account>.sqlite` per account |
 | `src/lappu/notesmodel.*` | Holds the notes of the last pull, and hands them to QML as plain rows through `notes()` |
 | `src/lappu/session.*` | QML-facing controller: login, sync, save, favourite, delete |
 | `src/lappu/url.*` | Server URL normalisation |
@@ -35,6 +35,7 @@ nav_order: 1
 | `qml/cover/*` | The cover page and its glyph |
 | `qml/icons/*` | The icons the theme does not carry |
 | `qml/modules/Opal/*` | Bundled Opal About, SupportMe and LinkHandler modules |
+| `tests/*` | Desktop Qt tests of the cache and of the session's account handling |
 
 `src/main.cpp` publishes two context properties - `Lappu` (the session) and `Notes` - and the pages bind to those. It also adds `qml/modules` to the QML import path so the bundled Opal modules resolve at runtime. Networking stays in C++; QML holds no request and parses no server response.
 
@@ -106,6 +107,18 @@ Two paths lead into the push, and they differ in how loudly they fail:
 
 `queueDrained()` decides whether to pull: either the run asked for one, or something was actually pushed and **Refresh after saving a note** is on, or a write was refused as out of date, which is proof the server holds something newer. A push that sent nothing cannot otherwise trigger a pull, which is what stops a note the server keeps refusing from driving an endless loop; the conflict clause is the one exception, and it stays bounded at one pull per run because a pull carries no ETag and so cannot itself be refused.
 
+## Accounts on the device
+
+The cache is not a copy of "the notes"; it is one account's copy. `NotesCache::accountKey()` folds the server address as `Url::normalizeServer()` does - scheme and host case aside - and makes a SHA-256 of it together with the user name the server authenticated. That key names the database: `notes-<key>.sqlite` under the app's data directory. One account therefore cannot read, send or delete another's rows, however the sign-in that follows a refused password changes the server or the user. With no account at all the cache is an in-memory database, so a signed-out app neither reads nor claims a file.
+
+A build from before accounts were told apart kept every note in one `notes.sqlite`. The first account opened after the upgrade claims that file, since its rows are that account's own; any other account opening next finds a file of its own. `tests/notescache` covers this along with the isolation itself.
+
+`Session::adoptAccount()` is the one place the binding moves. The constructor binds before the cache is opened; `onLoggedIn()` binds before the credentials are applied, because the sign-in may name another account and the push that follows it reads the cache; `applyCredentials()` checks again, since a server or user set without a fresh sign-in still names an account. A change is deliberately not a logout. The old database is closed and left exactly as it stood, pending changes included, and nothing of it is uploaded or deleted; signing in as that account again reopens it and the ordinary push sends what was waiting. The cover's pin is dropped with the account, because a note of the next account's may carry the same id.
+
+The rest of the session is forgotten at the same point. `forgetServerState()` drops the request in flight, what was waiting on the probe, the conflicts and the locks, the trash, the versions and the tag request state. `m_api.abandon()` and `m_qown.abandon()` cut every reply still travelling, for the reason `logout()` does: an answer about the account that just left must not be taken for the next account's. `onUnauthorized()` calls both before it clears the password. The cache and its `dirty` rows are untouched.
+
+That is what makes a `401` safe to recover from. The password goes, the notes do not; a sign-in as the same account finds its waiting change and sends it, while a sign-in as another account reads a different file and never sees it. The `401` route through the session is covered by `tests/session`, which answers the login flow and the Notes API from a local server.
+
 ## Automatic refresh
 
 `applySyncTimer()` holds a `QTimer` that only ticks while the app runs; nothing in Sailfish OS wakes Lappu for a refresh. The timer is restarted at the end of `onNotesReady()` and `onApiFailed()`, so the interval is measured from the last run rather than from when it was set.
@@ -114,7 +127,7 @@ The startup refresh is behind `syncIfStartupWanted()` and its `m_syncedOnStart` 
 
 ## Leaving an account
 
-`Session::logout()` is the one act that throws work away. It empties the cache, and with it the `dirty` rows, `m_conflicts`, `m_locked`, the tags, the folders, the trash and the versions - none of which belongs to anything once the account is gone. There is no other way out of an account, and no way to undo it, so what is at stake is counted before it happens: `owedCount` is the rows the server has not been told about, a change and a delete alike, counted in the database by `NotesCache::dirtyCount()` rather than by reading every row, and notified on `notesChanged` because that is when the rows move.
+`Session::logout()` is the one act that throws work away. It empties the current account's database, and with it the `dirty` rows, `m_conflicts`, `m_locked`, the tags, the folders, the trash and the versions - none of which belongs to anything once the account is gone. Other accounts' databases are not touched. There is no other way out of an account, and no way to undo it, so what is at stake is counted before it happens: `owedCount` is the rows the server has not been told about, a change and a delete alike, counted in the database by `NotesCache::dirtyCount()` rather than by reading every row, and notified on `notesChanged` because that is when the rows move.
 
 `SettingsPage` reads it. A session with nothing waiting signs out through the remorse it always had; one with anything waiting opens `SignOutPage` instead, which says how many notes are waiting and how many of them changed on the server as well, and offers the two answers in its pulley. **Sync and sign out** runs `sync()` of the app's own - after any run already going out has finished, since that one did not carry what is waiting - and leaves only once `owedCount` and `conflictCount` are both zero, so a refusal, an unanswered server or an unsettled pair keeps the notes where they are and says so through a toast. **Sign out anyway** calls `logout()` directly: the page *is* the confirmation, and a remorse after it would be a second question about the same answer. Navigating back cancels, as it does everywhere.
 

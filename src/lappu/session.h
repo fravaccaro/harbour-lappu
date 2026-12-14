@@ -249,6 +249,17 @@ signals:
 private:
     void setBusy(bool busy);
     void setError(const QString &error);
+    // Binds the cache to the account the config names before anything is read
+    // from it or offered to it. True when the account changed, in which case
+    // everything held about the previous one is let go of and the cache is
+    // opened for the new account: what one account owes is never offered to
+    // another, and waits in its own database for it to sign in again.
+    bool adoptAccount(const QString &server, const QString &user);
+    // Lets go of everything held about the account on the other side: the
+    // request in flight, what waited on it, the questions a refusal asked and
+    // the listings that were read. The cache's rows are not touched, so what
+    // is owed stays owed to the account it belongs to.
+    void forgetServerState();
     void applyCredentials();
     void applyApiSettings();
     // Asks the server what it carries and holds back anything the notes are

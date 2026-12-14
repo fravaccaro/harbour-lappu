@@ -23,6 +23,8 @@ A password the server no longer accepts - usually one revoked on the server, or 
 
 Nothing you wrote is lost in the process. Unlike signing out, this keeps the local copy of the notes and anything still waiting to be uploaded, so a note written before the password expired is sent once you have signed in again.
 
+Each account has a copy of its own on the phone, named by the server and the account the password belongs to. If the sign-in that follows is for a different account - the same server with another user, or another server altogether - that account starts with its own notes, and nothing from the one before is shown or uploaded to it. What the first account had not sent stays with the first account and goes out when it signs in again. The note pinned to the cover is let go of when the account changes, since a note of one account's carrying the same id is not the one that was pinned.
+
 ## Self-signed certificates
 
 A server whose certificate the device does not trust cannot be reached until **Ignore certificate errors** is turned on. The switch sits on the sign-in page and, afterwards, on the settings page. Leave it off for a server with a certificate the device already trusts.

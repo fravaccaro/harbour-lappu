@@ -1,18 +1,16 @@
 #include "notescache.h"
 
+#include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QUrl>
 #include <QVariant>
 
-namespace {
+#include "url.h"
 
-QString databasePath()
-{
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir().mkpath(dir);
-    return dir + QStringLiteral("/notes.sqlite");
-}
+namespace {
 
 QString columns()
 {
@@ -109,9 +107,100 @@ QStringList idList(const QVector<LocalNote> &notes)
 
 }
 
-NotesCache::NotesCache(QObject *parent)
+NotesCache::NotesCache(const QString &directory, QObject *parent)
     : QObject(parent)
+    , m_directory(directory)
+    , m_connection(0)
 {
+}
+
+NotesCache::~NotesCache()
+{
+    close();
+}
+
+// The server and the user together name the account: the same address on
+// another account is another set of notes, and so is another server. Scheme
+// and host are case-insensitive, so they are folded before the key is made;
+// everything else is taken as it stands. A name that cannot be canonicalised
+// is used as given rather than being merged with any other.
+QString NotesCache::accountKey(const QString &server, const QString &user)
+{
+    const QString normalized = Url::normalizeServer(server);
+    if (normalized.isEmpty() || user.isEmpty())
+        return QString();
+
+    QUrl url(normalized);
+    QString canonical = normalized;
+    if (url.isValid() && !url.host().isEmpty())
+    {
+        url.setScheme(url.scheme().toLower());
+        url.setHost(url.host().toLower());
+        canonical = QString::fromUtf8(url.toEncoded());
+    }
+
+    const QByteArray material = canonical.toUtf8() + '\n' + user.toUtf8();
+    return QString::fromLatin1(QCryptographicHash::hash(material,
+                                                        QCryptographicHash::Sha256)
+                                       .toHex());
+}
+
+bool NotesCache::belongsTo(const QString &server, const QString &user) const
+{
+    return accountKey(server, user) == m_accountKey;
+}
+
+bool NotesCache::bindAccount(const QString &server, const QString &user)
+{
+    const QString key = accountKey(server, user);
+    if (key == m_accountKey)
+        return false;
+
+    close();
+    m_accountKey = key;
+    return true;
+}
+
+void NotesCache::close()
+{
+    if (!m_db.isValid())
+        return;
+
+    m_db.close();
+    const QString name = m_db.connectionName();
+    m_db = QSqlDatabase();
+    QSqlDatabase::removeDatabase(name);
+}
+
+QString NotesCache::databasePath()
+{
+    // Nobody is signed in, so there is nothing to keep and no file to keep
+    // it in: a cache that belongs to no account must not become a home for
+    // rows waiting on one.
+    if (m_accountKey.isEmpty())
+        return QStringLiteral(":memory:");
+
+    const QString dir = m_directory.isEmpty()
+            ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+            : m_directory;
+    QDir().mkpath(dir);
+    const QString path = dir + QStringLiteral("/notes-") + m_accountKey
+            + QStringLiteral(".sqlite");
+    claimLegacy(dir, path);
+    return path;
+}
+
+// A build from before accounts were told apart kept every note in one
+// notes.sqlite. The first account opened after that keeps the file: its rows
+// are that account's own, and a different account opening next finds a file
+// of its own rather than those.
+void NotesCache::claimLegacy(const QString &directory, const QString &path)
+{
+    const QString legacy = directory + QStringLiteral("/notes.sqlite");
+    if (QFile::exists(path) || !QFile::exists(legacy))
+        return;
+
+    QFile::rename(legacy, path);
 }
 
 bool NotesCache::open()
@@ -119,13 +208,24 @@ bool NotesCache::open()
     if (m_db.isOpen())
         return true;
 
-    m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
-                                     QStringLiteral("lappu-notes"));
+    // Two caches may be open for two accounts at once, so the name carries
+    // the instance as well as the number of times it has opened.
+    const QString name = QStringLiteral("lappu-notes-%1-%2")
+            .arg(QString::number(reinterpret_cast<quintptr>(this)))
+            .arg(++m_connection);
+    m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
     m_db.setDatabaseName(databasePath());
     if (!m_db.open())
+    {
+        close();
         return false;
+    }
 
-    return migrate();
+    if (migrate())
+        return true;
+
+    close();
+    return false;
 }
 
 bool NotesCache::isOpen() const

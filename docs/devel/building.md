@@ -27,6 +27,19 @@ sfdk deploy --sdk
 
 The app has been built for Sailfish OS 5.0.
 
+## Tests
+
+The tests build on a desktop Qt 5 with `qmake` and `make`, and do not need the Sailfish SDK. The session test answers the login flow, the capability probe and the notes API from a local server, and a small stub stands in for Sailfish Secrets.
+
+```bash
+cd tests
+qmake-qt5 tests.pro
+make
+make check
+```
+
+`tests/notescache` covers the store and the account binding; `tests/session` drives a password refused with `401` and the sign-in that follows, checking that one account's waiting changes are neither shown to nor sent for another.
+
 ## Documentation
 
 The documentation site is built by [`.github/workflows/pages.yml`](https://github.com/fravaccaro/harbour-lappu/blob/main/.github/workflows/pages.yml) - Jekyll with the just-the-docs theme, configured in `_config.yml` - and deployed to GitHub Pages on every push to `main`.

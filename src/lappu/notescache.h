@@ -18,7 +18,24 @@ class NotesCache : public QObject
     Q_OBJECT
 
 public:
-    explicit NotesCache(QObject *parent = nullptr);
+    // The directory the database is kept in, empty for the app's own data
+    // directory. A test names one of its own so it cannot touch the notes.
+    explicit NotesCache(const QString &directory = QString(), QObject *parent = nullptr);
+    ~NotesCache();
+
+    // Binds the cache to the account the notes belong to: the server, named
+    // the way Url::normalizeServer() names it, and the user the server
+    // authenticated. Every account gets a database of its own, so what one
+    // account has not sent is never offered to another and waits for that
+    // account to sign in again. An empty server or user is no account, and
+    // keeps nothing.
+    // Answers whether the binding moved, in which case the database is
+    // closed and the caller opens it again.
+    bool bindAccount(const QString &server, const QString &user);
+    // Whether the cache is bound to this account.
+    bool belongsTo(const QString &server, const QString &user) const;
+    // The key that names the account, which is what its file is named after.
+    static QString accountKey(const QString &server, const QString &user);
 
     bool open();
     bool isOpen() const;
@@ -99,6 +116,15 @@ public:
     void clearFolders();
 
 private:
+    // Lets go of the open database, leaving its file where it is.
+    void close();
+    // The file the account's notes are kept in, or an in-memory database
+    // while no account is signed in.
+    QString databasePath();
+    // The cache used to be one file for whatever account was signed in
+    // before accounts were told apart. The first account opened after that
+    // keeps it; a different account finds a file of its own.
+    void claimLegacy(const QString &directory, const QString &path);
     bool migrate();
     bool createTagTables();
     // Writes one row as it stands, and answers whether the device took it.
@@ -114,6 +140,14 @@ private:
     bool forgetTagsOf(qint64 noteId);
 
     QSqlDatabase m_db;
+    // Where the files are kept, empty for the app's own data directory.
+    QString m_directory;
+    // The account the cache is bound to, as accountKey() names it, or empty
+    // while nobody is signed in.
+    QString m_accountKey;
+    // Names each connection apart, so a database closed and opened again for
+    // another account never takes a name still in use.
+    int m_connection;
 };
 
 #endif

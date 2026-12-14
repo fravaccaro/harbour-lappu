@@ -249,6 +249,11 @@ Session::Session(Config *config, NotesModel *notes, QObject *parent)
     connect(m_config, &Config::viewModeChanged, this, &Session::viewModeChanged);
     connect(m_config, &Config::syncIntervalChanged, this, &Session::applySyncTimer);
     connect(m_config, &Config::readyChanged, this, &Session::syncIfStartupWanted);
+    // The config knows the server and the user before the password has been
+    // read, so the cache can be bound to the account it belongs to at once.
+    // A build from before accounts were told apart keeps its file under the
+    // account that is signed in when it is first opened.
+    m_cache.bindAccount(m_config->serverUrl(), m_config->username());
     m_cache.open();
     if (m_config->isReady() && m_config->isConfigured())
         applyCredentials();
@@ -496,10 +501,92 @@ void Session::flushProbeWaiters()
         pushDirty();
 }
 
+// Everything here that is the server's rather than the device's: the request
+// in flight, what was waiting on it, the questions a refusal asked and the
+// listings that were read. Called when a password is refused, an account is
+// left and a different account signs in, which are the three ways the account
+// on the other side stops being the one these belong to. The cache is not
+// emptied: what is owed stays owed to the account that made it.
+void Session::forgetServerState()
+{
+    m_pending.clear();
+    m_inFlight = LocalNote();
+    m_pullAfter = false;
+    m_reconciling = false;
+    m_announce = false;
+    m_owedWhileBusy = false;
+    m_pushed = 0;
+    m_syncedOnStart = false;
+    setBusy(false);
+
+    m_conflicts.clear();
+    emit conflictsChanged();
+    m_locked.clear();
+    emit lockedChanged();
+
+    m_tagRequest = false;
+    m_tagNoteInFlight = 0;
+    m_tagRetried = false;
+    m_tagSettled = 0;
+    m_tagsSent.clear();
+    setTagsAvailable(false);
+
+    m_trash.clear();
+    m_restoring = TrashedNote();
+    setTrashAvailable(false);
+    setTrashBusy(false);
+    emit trashChanged();
+
+    m_versionsWanted = 0;
+    m_versionsAsked = 0;
+    setVersionsAvailable(false);
+    setVersionsBusy(false);
+    forgetVersions();
+
+    setQownNotes(false);
+    m_probeAnswered = false;
+    m_syncWhenProbed = false;
+    m_owedWhileProbing = false;
+}
+
+// A sign-in may name another account than the one whose password was
+// refused, and nothing one account owes may be offered to another. The cache
+// is bound before the credentials are applied, so the push that follows a
+// sign-in reads only the rows of the account that has just signed in. The
+// account being left keeps its own database, pending changes included, for
+// whenever it signs in again; nothing of it is uploaded or deleted here.
+bool Session::adoptAccount(const QString &server, const QString &user)
+{
+    if (m_cache.belongsTo(server, user) && m_cache.isOpen())
+        return false;
+
+    // Whatever the account being left was asked is let go of first, so no
+    // answer about it can be taken for the next account's.
+    m_api.abandon();
+    m_qown.abandon();
+    // The cache is bound before its state is forgotten, so the pages that
+    // read it are told about the new account's empty store rather than the
+    // one that has just left.
+    m_cache.bindAccount(server, user);
+    m_cache.open();
+    forgetServerState();
+    // The pin belongs to the account it was set in; a note of another
+    // account's carrying the same id is not the one the user pinned.
+    m_config->setCoverNoteId(0);
+    reloadModels();
+    emit tagsChanged();
+    emit foldersChanged();
+    return true;
+}
+
 // The probe goes out as soon as the account is known, since its answer is
 // what says where the notes themselves are to be asked for.
 void Session::applyCredentials()
 {
+    // A server or user changed without a fresh sign-in still names an
+    // account, and the cache follows it rather than lending one account's
+    // notes to another.
+    adoptAccount(m_config->serverUrl(), m_config->username());
     applyApiSettings();
     probeServer();
     reloadModels();
@@ -582,56 +669,23 @@ void Session::logout()
     m_api.abandon();
     m_qown.abandon();
     m_syncTimer.stop();
-    m_syncedOnStart = false;
-    m_reconciling = false;
-    m_pending.clear();
-    m_inFlight = LocalNote();
-    m_pullAfter = false;
-    m_announce = false;
-    m_owedWhileBusy = false;
-    m_config->clearCredentials();
-    m_config->setCoverNoteId(0);
+    // The notes, the tags and the folders are this account's, and leaving
+    // empties them before the state that read them is forgotten, so nothing
+    // the pages are told about is read from a store that still holds them.
     m_cache.clear();
-    m_notes->reload();
+    m_cache.clearTags();
+    m_cache.clearFolders();
     // The local side of a pair was one of the rows just dropped, so there is
     // nothing left for an answer to settle, and nothing left owed for the
-    // server to be holding shut. Said here rather than left to pruneLocked(),
-    // which the cache is emptied without going through.
-    m_conflicts.clear();
-    emit conflictsChanged();
-    m_locked.clear();
-    emit lockedChanged();
-    // What the server carries is the server's, and there is no longer one. The
-    // probe was abandoned above, and anything waiting on it belonged to the
-    // account that has just left.
-    setQownNotes(false);
-    // The tags belong to the note folder of the account being left, and what
-    // was owed on them is owed to nobody now.
-    setTagsAvailable(false);
-    m_cache.clearTags();
-    m_tagRequest = false;
-    m_tagNoteInFlight = 0;
-    m_tagRetried = false;
-    m_tagSettled = 0;
+    // server to be holding shut. The probe was abandoned above, and anything
+    // waiting on it belonged to the account that has just left.
+    forgetServerState();
+    m_config->clearCredentials();
+    m_config->setCoverNoteId(0);
+    reloadModels();
     emit tagsChanged();
-    // The folders are that note folder's, and there is no longer one.
-    m_cache.clearFolders();
     emit foldersChanged();
-    // The same goes for the trash and for the history of a note: they were
-    // that server's record, and a request still travelling is one nobody
-    // asked for any more.
-    setVersionsAvailable(false);
-    setVersionsBusy(false);
-    m_versionsWanted = 0;
-    m_versionsAsked = 0;
-    forgetVersions();
-    setTrashAvailable(false);
-    setTrashBusy(false);
-    m_restoring = TrashedNote();
     m_api.setNotesRoot(QString());
-    m_probeAnswered = false;
-    m_syncWhenProbed = false;
-    m_owedWhileProbing = false;
 }
 
 void Session::reloadSecrets()
@@ -1736,17 +1790,19 @@ void Session::onApiFailed(const QString &error)
 }
 
 // Only the password is let go of: the notes and anything still owed stay where
-// they are, so a fresh sign-in sends them rather than losing them. Being sent
-// back to the sign-in page always needs a reason, so this one is never silent.
+// they are, so a fresh sign-in sends them rather than losing them. They stay
+// bound to the account that made them, though, so a sign-in naming another
+// account reads a cache of its own and never sees them. Being sent back to the
+// sign-in page always needs a reason, so this one is never silent.
 void Session::onUnauthorized(const QString &error)
 {
+    // Everything still travelling is let go of: an answer about this account
+    // arriving after a different one has signed in would be taken for the
+    // next account's. The cache is left alone, owed rows included.
+    m_api.abandon();
+    m_qown.abandon();
     m_syncTimer.stop();
-    m_syncedOnStart = false;
-    m_pending.clear();
-    m_reconciling = false;
-    m_pullAfter = false;
-    m_announce = false;
-    setBusy(false);
+    forgetServerState();
     m_config->setPassword(QString());
     setError(error);
 }
@@ -1876,6 +1932,12 @@ void Session::onLoginUrl(const QString &url)
 void Session::onLoggedIn(const QString &server, const QString &user,
                          const QString &password)
 {
+    // The cache is bound before the credentials are applied: a sign-in may
+    // name another account than the one whose password was refused, and
+    // nothing of one may go out under the other. The account that leaves
+    // keeps its own database, pending changes and all, for whenever it signs
+    // in again.
+    adoptAccount(server, user);
     m_config->setServerUrl(server);
     m_config->setUsername(user);
     m_config->setPassword(password);

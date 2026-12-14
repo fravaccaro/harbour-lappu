@@ -19,7 +19,11 @@ moc_*.cpp
 moc_*.h
 moc_predefs.h
 qrc_*.cpp
+*.moc
 *.o
+tests/*/target_wrapper.sh
+tests/notescache/tst_notescache
+tests/session/tst_sessionaccounts
 debugfiles.list
 debuglinks.list
 debugsourcefiles.list
