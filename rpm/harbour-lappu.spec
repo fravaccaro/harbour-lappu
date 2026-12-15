@@ -8,7 +8,7 @@ Name:       harbour-lappu
 
 Summary:    Nextcloud Notes for Sailfish OS
 Version:    0.3.1
-Release:    3
+Release:    4
 License:    GPLv3
 URL:        https://github.com/fravaccaro/harbour-lappu
 Source0:    %{name}-%{version}.tar.bz2
@@ -19,6 +19,8 @@ Requires:   nemo-qml-plugin-notifications-qt5
 Requires:   nemo-qml-plugin-configuration-qt5
 # A link shared to the app is read off the session bus through Nemo.DBus.
 Requires:   nemo-qml-plugin-dbus-qt5
+Requires:   sailfishsecretsdaemon
+Requires:   sailfishsecretsdaemon-secretsplugins-default
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.2
 BuildRequires:  pkgconfig(sailfishsecrets)
 BuildRequires:  pkgconfig(Qt5Core)
